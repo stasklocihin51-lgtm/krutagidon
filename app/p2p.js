@@ -4,6 +4,7 @@ import mqtt from 'mqtt'
 import {handle} from './table.js'
 export const base='./',p2p=true
 const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://broker.emqx.io:8084/mqtt']
+const BUILD=typeof __BUILD__==='undefined'?0:__BUILD__ // время сборки, подставляет vite
 const ROOM='kruta-room-',DAY=864e5
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
 const myId=hex(8),enc=new TextEncoder(),dec=new TextDecoder()
@@ -84,6 +85,11 @@ let started
 function start(){return started??=new Promise(ok=>{
  const hold=()=>{hosting=true;serveAll();ok();return new Promise(()=>{})}
  if(!navigator.locks)return hold()
+ // Стол ведёт одна вкладка. Если в ней старая версия игры, она обновится сама и уступит место:
+ // партия хранится в браузере и не пропадёт
+ const radio=new BroadcastChannel('kruta-build')
+ radio.onmessage=e=>{if(e.data>BUILD)location.reload()}
+ radio.postMessage(BUILD)
  navigator.locks.request('kruta-host',{ifAvailable:true},l=>{if(l)return hold();ok();navigator.locks.request('kruta-host',hold)})
  addEventListener('storage',serveAll)
 })}

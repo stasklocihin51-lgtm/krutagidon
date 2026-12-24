@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url'
 import {defineConfig} from 'vite'
 const at=p=>fileURLToPath(new URL(p,import.meta.url))
 export default defineConfig({
+ define:{__BUILD__:Date.now()},
  root:at('.'),base:'./',publicDir:at('../public'),
  resolve:{alias:[{find:/^\.\/net$/,replacement:at('../app/p2p.js')}]},
  css:{postcss:{plugins:[]}},
