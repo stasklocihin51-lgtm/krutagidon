@@ -46,6 +46,6 @@ export function score(p,all=[p]){
  const tokens=(p.tokens||[]).reduce((s,id)=>s+(gone.includes(id)?0:tokenVp[id]||0),0)-3*dead
  const wands=has(p,'tb19')&&!cards.includes(1405)?cards.filter(c=>c===36000).length:0
  const loot=p.prop==='pb5'?cards.filter(c=>isType(c,'Сокровище')).length:0
- const total=cards.reduce((s,c)=>s+(stats[c]?.vp??special(c)),0)+extra+tokens-wands+loot+loser+p.bonus
- return {total,legends,cards,tokens}
+ const own=cards.reduce((s,c)=>s+(stats[c]?.vp??special(c)),0)+extra-wands+loot,total=own+tokens+loser+p.bonus
+ return {total,legends,cards,tokens,own,loser}
 }

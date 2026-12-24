@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {Shield,Swords,Eye,Check,X,ChevronRight,ChevronLeft,Lightbulb,Hourglass,Wrench,Minus,Plus} from 'lucide-react'
+import {Shield,Swords,Eye,Check,X,ChevronRight,ChevronLeft,Lightbulb,Hourglass,Wrench,Minus,Plus,Bot} from 'lucide-react'
 import {stats,isEvent} from './data'
 import {base} from './net'
 import {names} from './cards1'
@@ -26,9 +26,22 @@ export function Choice({g,busy,send,color}){
  </div></div>
 }
 
+// Решить за игрока ведущий может через 30 секунд, до этого кнопки нет
+function Assist({at,busy,send}){
+ const [late,set]=useState(false)
+ useEffect(()=>{const t=setTimeout(()=>set(true),Math.max(0,at+30500-Date.now()));return ()=>clearTimeout(t)},[at])
+ return late&&<Btn disabled={busy} onClick={()=>send('assist')}>Не отвечает? Решить за игрока</Btn>
+}
+// Место занял бот, или игрок, которого все ждут, пропал со связи
+export function Away({g,busy,send}){
+ if(g.players[g.me].sub)return <div className="wait" role="status"><Bot/><span>Пока тебя не было, за тебя играет бот.</span><Btn className="primary" disabled={busy} onClick={()=>send('back')}>Вернуться в игру</Btn></div>
+ const need=g.phase==='choose'?g.wait||[]:g.pending?[g.pending.who]:[g.turn],i=need.find(i=>i!==g.me&&g.away?.includes(i)&&!g.players[i].bot)
+ if(i===undefined)return null
+ return <div className="wait" role="status"><Hourglass/><span>{g.players[i].name} не на связи.{g.me===0&&i>0?' Можно подождать или посадить бота. Место за игроком останется.':''}</span>{g.me===0&&i>0&&<Btn disabled={busy} onClick={()=>send('sub',{target:i})}>Посадить бота</Btn>}</div>
+}
 export function Banners({g,busy,send}){
  const q=g.pending,f=g.fix
- return <>{q&&q.who!==g.me&&<div className="wait" role="status"><Hourglass/><span>{g.players[q.who].name} {q.defence?'решает, защищаться ли':'делает выбор'}…</span>{g.me===0&&<Btn disabled={busy} onClick={()=>send('assist')}>Не отвечает? Решить за игрока</Btn>}</div>}
+ return <><Away g={g} busy={busy} send={send}/>{q&&q.who!==g.me&&<div className="wait" role="status"><Hourglass/><span>{g.players[q.who].name} {q.defence?'решает, защищаться ли':'делает выбор'}…</span>{g.me===0&&<Assist at={q.at} busy={busy} send={send}/>}</div>}
  {f&&<div className="wait fix" role="status"><Wrench/><span>Правка от {g.players[f.by].name}: <b>{f.text}</b></span>{f.need.includes(g.me)&&!f.yes.includes(g.me)?<><Btn className="primary" disabled={busy} onClick={()=>send('vote',{yes:true})}><Check/>Согласен</Btn><Btn disabled={busy} onClick={()=>send('vote',{yes:false})}><X/>Против</Btn></>:<><small>Согласны {f.yes.length} из {f.need.length}</small>{f.by===g.me&&<Btn disabled={busy} onClick={()=>send('vote',{yes:false})}>Отменить</Btn>}</>}</div>}</>
 }
 
@@ -43,7 +56,7 @@ export function Fix({g,target,send,busy}){
 
 // Сколько мощи и чипсин нужно за карту. Чипсинами платят только за легенды второй части
 export function bill(g,z,c){const p=g.players[g.me],pay=price(p,z,stats[c]?.cost||0,c),need=Math.max(0,pay-p.power),max=g.v===2&&asLegend(p,z)?Math.min(p.chips,pay):0;return {pay,max,need:Math.min(need,max),ok:need<=max}}
-const free=g=>g.auto&&g.phase==='game'&&g.turn===g.me&&!g.pending
+const free=g=>g.auto&&g.phase==='game'&&g.turn===g.me&&!g.pending&&!g.players[g.me].sub
 export function canBuy(g,z,c){return !!(free(g)&&stats[c]&&['market','legends','magic','fam'].includes(z)&&bill(g,z,c).ok)}
 export function canUse(g,z,c){return !!(free(g)&&(z==='play'||z==='stay')&&usable(g.players[g.me],c))}
 

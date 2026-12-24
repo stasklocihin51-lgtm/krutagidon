@@ -14,6 +14,7 @@ const read=code=>{try{return JSON.parse(localStorage.getItem(ROOM+code))}catch{r
 const write=(code,rev,body)=>localStorage.setItem(ROOM+code,JSON.stringify({rev,body,updated:Date.now()}))
 const own=()=>Object.keys(localStorage).filter(k=>k.startsWith(ROOM)).map(k=>k.slice(ROOM.length))
 const store={
+ seen:new Map(),since:Date.now(),
  add(code,body){for(const c of own())if(Date.now()-(read(c)?.updated||0)>30*DAY)localStorage.removeItem(ROOM+c);write(code,1,body);changed(code)},
  get:read,
  save(code,rev,body){if(read(code)?.rev!==rev)return false;write(code,rev+1,body);changed(code);return true}

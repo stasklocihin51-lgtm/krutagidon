@@ -1,7 +1,7 @@
 import decks from '../decks.json' with {type:'json'}
 import {stats,isEvent,hasChip} from './data.js'
-import {check,random,shuffle,normalize,note,draw,stock} from './core.js'
-import {autoAct,autoBot,publicPending,rollback,newFx} from './rules1.js'
+import {check,random,shuffle,normalize,note,draw,stock,finished} from './core.js'
+import {autoAct,autoBot,publicPending,rollback,newFx,autoReply} from './rules1.js'
 import './rules2.js'
 import './rules3.js'
 import {tokenText,propText,life} from './tokens.js'
@@ -24,12 +24,33 @@ function fill(g,init=false){
  }
 }
 export function fresh(v){return {v,phase:'lobby',players:[],log:[],chat:[],promo:false}}
+/* ---------- бот вместо ушедшего игрока ----------
+ sub:true  играет бот, место можно вернуть; sub:false  игрок уже вернулся, но текущий выбор ещё не закончен.
+ Пока чей-то выбор не сделан, признак bot менять нельзя: движок проигрывает ход заново и ответы сместятся */
+function seat(g,t,change){for(const list of [g.players,g.pending?.base.players])if(list)Object.assign(list[t],change)}
+function subs(g){
+ while(g.pending&&g.players[g.pending.q.who].sub)autoReply(g)
+ if(!g.pending)for(const p of g.players)if(p.sub)p.bot=true;else if(p.sub===false){delete p.sub;delete p.bot}
+}
+function pickFor(g,p){
+ if(p.props.length)pickProp(p,p.props[random(p.props.length)])
+ if(p.choices.length)pickFam(g,p,p.choices[random(p.choices.length)])
+ ready(g)
+}
 export function join(g,name,token){
- check(g.phase==='lobby','Партия уже идёт')
- check(g.players.length<5,'Все пять мест заняты')
  check(typeof name==='string'&&name.trim().length>0&&name.length<=18,'Укажи имя длиной до 18 знаков')
  name=name.trim()
- check(!g.players.some(p=>p.name.toLowerCase()===name.toLowerCase()),'Такое имя уже занято')
+ const same=p=>p.name.toLowerCase()===name.toLowerCase()
+ if(g.phase!=='lobby'){
+  // Войти посреди партии можно только на место, за которое сейчас играет бот
+  const seats=g.players.filter(p=>p.sub),q=seats.find(same)||seats[0]
+  check(q,'Партия уже идёт. Чтобы пустить тебя за стол, ведущий может нажать на имя ушедшего игрока и посадить вместо него бота')
+  check(!g.players.some(p=>p!==q&&same(p)),'Такое имя уже занято')
+  note(g,name+' садится за стол'+(same(q)?'':' вместо игрока '+q.name))
+  seat(g,g.players.indexOf(q),{name,token,sub:false});subs(g);return
+ }
+ check(g.players.length<5,'Все пять мест заняты')
+ check(!g.players.some(same),'Такое имя уже занято')
  g.players.push({name,token});note(g,name+' за столом')
 }
 function start(g){
@@ -68,18 +89,28 @@ function ready(g){
  })
  g.phase='game';note(g,'Первый ход • '+g.players[g.turn].name)
 }
+// Кого ждём на выборе свойства и фамильяра
+function waiting(g){const all=g.players.map((_,i)=>i),slow=all.filter(i=>g.players[i].props?.length||!g.players[i].fam.length);return slow.length?slow:all.filter(i=>g.players[i].third)}
 export function view(g,me){
  normalize(g)
  let {main,legend,players,pending,logSeq,tokens,due,spare,...rest}=g
- return {...rest,pending:publicPending(g,me),main:main?.length,legend:legend?.length,me,bank:main?stock(g):0,players:players.map(({token,hand,deck,choices,props,third,...p},i)=>({...p,...g.phase==='choose'&&i!==me?{prop:null}:{},props:i===me?props||[]:[],third:i===me&&!!third,choices:i===me?choices:[],hand:i===me||g.phase==='score'?hand:hand?.map(()=>0),deck:g.phase==='score'?deck:deck?.length}))}
+ return {...rest,...g.phase==='choose'?{wait:waiting(g)}:{},pending:publicPending(g,me),main:main?.length,legend:legend?.length,me,bank:main?stock(g):0,players:players.map(({token,hand,deck,choices,props,third,...p},i)=>({...p,...g.phase==='choose'&&i!==me?{prop:null}:{},props:i===me?props||[]:[],third:i===me&&!!third,choices:i===me?choices:[],hand:i===me||g.phase==='score'?hand:hand?.map(()=>0),deck:g.phase==='score'?deck:deck?.length}))}
 }
-export function act(g,i,b){
+export function act(g,i,b){const next=perform(g,i,b);subs(next||g);return next}
+function perform(g,i,b){
  let {action:a,target:t=i,zone:z,idx:k,card:c,to,delta:d,field:f}=b
  const p=g.players[i],q=g.players[t],host=i===0,mine=g.turn===i
  check(p&&Number.isInteger(t)&&q)
  const say=(s,id)=>note(g,p.name+' · '+s,id)
  if(a==='chat'){check(!p.bot&&typeof b.text==='string'&&b.text.trim()&&b.text.length<=200);const message=b.text.trim();note(g,p.name+' · '+message,undefined,{author:p.name,message});return}
- if(a==='reset'){check(host);let n=fresh(g.v);n.promo=g.promo;n.chat=g.chat.slice();n.log=n.chat.slice();n.players=g.players.map(({name,token,bot})=>({name,token,bot}));return n}
+ if(a==='reset'){check(host);let n=fresh(g.v);n.promo=g.promo;n.chat=g.chat.slice();n.log=n.chat.slice();n.players=g.players.map(({name,token,bot,sub})=>({name,token,bot:sub===undefined?bot:undefined}));return n}
+ if(a==='sub'){
+  check(host&&t>0&&!q.bot&&!q.sub&&['choose','game'].includes(g.phase));seat(g,t,{sub:true})
+  if(g.fix?.need.includes(t))g.fix=null
+  note(g,'За игрока '+q.name+' теперь играет бот');if(g.phase==='choose'){q.bot=true;pickFor(g,q)}return
+ }
+ if(a==='back'){check((host||t===i)&&q.sub);seat(g,t,{sub:false});note(g,q.name+' возвращается в игру');return}
+ check(!p.sub,'Сейчас за тебя играет бот. Нажми «Вернуться в игру»')
  if(g.phase==='lobby'){
   if(a==='promo'){check(host);g.promo=!g.promo}
   else if(a==='addBot'){
@@ -98,10 +129,10 @@ export function act(g,i,b){
   ready(g);return
  }
  if(a==='adjust'&&f==='bonus'){check((t===i||host)&&Number.isInteger(d)&&Math.abs(d)<=10);q.bonus+=d;say('поправка ПО у '+q.name+' '+(d>0?'+':'')+d);return}
- if(a==='resume'){check(host&&g.phase==='score');g.phase='game';delete g.winner;return}
+ if(a==='resume'){check(host&&g.phase==='score');g.phase='game';delete g.winner;delete g.over;return}
  check(g.phase==='game')
  if(a==='pause'){check(host&&g.players.some(x=>x.bot));g.paused=!g.paused;say(g.paused?'боты на паузе':'боты продолжают игру');return}
- if(a==='finish'){check(host);rollback(g);g.fix=null;g.phase='score';note(g,'Подсчёт очков');return}
+ if(a==='finish'){check(host);rollback(g);g.fix=null;g.phase='score';g.over='Ведущий завершил партию';note(g,'Подсчёт очков');return}
  if(g.auto&&a!=='trait')return autoAct(g,i,b)
  if(a==='end'){
   check(mine||host&&b.force,'Сейчас ход другого игрока')
@@ -115,7 +146,8 @@ export function act(g,i,b){
    const lowest=u.hand.map(c=>stats[c]?.power||0)
    u.discard.push(...u.hand.splice(lowest.indexOf(Math.min(...lowest)),1))
   }else if(prize&&g.v===1)note(g,u.name+' сбрасывает одну карту за приз')
-  if(!g.deadPool||g.main.length+g.market.length<5||g.legends.length+g.legend.length<(g.v===1?1:3)){g.phase='score';note(g,'Запас исчерпан. Подсчёт очков');return}
+  g.over=finished(g);if(g.over){g.phase='score';note(g,g.over+'. Подсчёт очков');return}
+  delete g.over
   g.turn=(g.turn+1)%g.players.length;g.round++;note(g,'Ход '+g.round+' · '+g.players[g.turn].name);fill(g);return
  }
  if(a==='wand'){

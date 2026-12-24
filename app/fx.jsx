@@ -26,7 +26,7 @@ export function useFx(g){
  const [pops,setPops]=useState([]),[banner,setBanner]=useState(0),before=useRef(null)
  useEffect(()=>{
   const old=before.current;before.current=g
-  const me=g?.me,myTurn=g?.phase==='game'&&g.turn===me,asked=!!g?.pending&&g.pending.who===me
+  const me=g?.me,myTurn=g?.phase==='game'&&g.turn===me&&!g.players[me].sub,asked=!!g?.pending&&g.pending.who===me
   document.title=asked?'❗ Нужен твой выбор':myTurn?'▶ Твой ход!':'Крутагидон • Стол друзей'
   if(!g||!old||old.code!==g.code)return
   if(g.phase==='score'&&old.phase==='game')sound('end')

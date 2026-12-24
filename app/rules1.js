@@ -1,6 +1,6 @@
 // Автоматические правила: общий движок хода и карты «Крутагидона 1». Карты второй части добавляет rules2.js.
 // Каждый эффект — генератор. yield* ask(...) ставит игру на паузу до ответа игрока.
-import {check,newSeed,seeded,random,shuffle,note,draw,stock} from './core.js'
+import {check,newSeed,seeded,random,shuffle,note,draw,stock,finished} from './core.js'
 import {stats,isEvent,isLegend,hasChip} from './data.js'
 import {names,kind,isDefence,isStay} from './cards1.js'
 import {under,bones,count,cap,price,asLegend,isWand,ready,usable,skills,skillId,skilled,skillOk} from './cards2.js'
@@ -475,7 +475,8 @@ function* flow(g,s){
   draw(p,Math.max(0,p.limit+count(p.stay,1256)+(p.hp===cap(p)?2*count(p.stay,1423):0)-(p.less||0)+extra));p.less=0
   if(g.v===2&&g.trophy===s.i&&stock(g)>0&&!has(p,'tb29'))p.chips++
   if(g.v===1&&g.trophy===s.i){draw(p,1);const o=yield* chooseCard(g,s.i,'Главный приз дал лишнюю карту. Какую сбросить?',null,['hand']);if(o)p.discard.push(pull(p,o))}
-  if(!g.deadPool||g.main.length+g.market.length<5||g.legends.length+g.legend.length<(g.v===1?1:3)){g.phase='score';note(g,'Запас исчерпан. Подсчёт очков');return}
+  g.over=finished(g);if(g.over){g.phase='score';note(g,g.over+'. Подсчёт очков');return}
+  delete g.over
   g.turn=(g.turn+1)%g.players.length;g.round++
   const next=g.players[g.turn];next.fx=newFx()
   note(g,'Ход '+g.round+' · '+next.name)
@@ -491,7 +492,7 @@ function city(g){g.city=g.players.findIndex(p=>[...p.hand,...p.deck,...p.discard
 function commit(g,h){for(const k of Object.keys(g))delete g[k];Object.assign(g,h)}
 function execute(g,run){
  const h=clone(run.base),chat=g.chat,paused=g.paused
- h.chat=chat;h.paused=paused;h.logSeq=(h.logSeq||0)+1
+ h.chat=chat;h.paused=paused;h.fix=g.fix;h.logSeq=(h.logSeq||0)+1
  seeded(run.seed,()=>{
   city(h)
   const it=turn(h,run.spec);let r=it.next(),k=0
@@ -505,6 +506,7 @@ function execute(g,run){
 }
 function start(g,spec){const base=clone({...g,chat:[],pending:undefined});execute(g,{base,spec,seed:newSeed(),answers:[]})}
 function answer(g,k){const {base,spec,seed,answers}=g.pending;execute(g,{base,spec,seed,answers:[...answers,k]})}
+export const autoReply=g=>answer(g,best(g.pending.q))
 export function rollback(g){if(g.pending){const h=clone(g.pending.base);h.chat=g.chat;commit(g,h)}}
 
 const FIX={hp:'жизни',power:'мощь',dead:'жетоны смерти',card:'карты с колоды',chips:'чипсины',loser:'жетон лошары'}

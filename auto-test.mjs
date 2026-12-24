@@ -91,6 +91,18 @@ assert.equal(score({hand:[36126,36126,36132],discard:[],play:[],stay:[],deck:[],
  g=mk();set(g,0,{stay:[36132]});set(g,1,{hand:[36430]});play(g,36110);label(g,'Маг1');label(g,'отродье');drain(g);assert.deepEqual(g.players[1].tokens,['ta9'])}
 // Отсутствующий игрок и чат во время выбора
 {const g=duel(36104);set(g,1,{hand:[36136]});play(g,36104);act(g,0,{action:'chat',text:'ау'});assert.throws(()=>act(g,0,{action:'assist'}),/30/);g.pending.at-=31000;act(g,0,{action:'assist'});assert(!g.pending);assert.equal(g.chat[0].message,'ау')}
+// Бот вместо ушедшего игрока: выбор за него, его ход, возвращение и вход с другого устройства
+{const g=duel(36104);set(g,1,{hand:[36136]});play(g,36104);assert.equal(g.pending.q.who,1);assert.throws(()=>act(g,1,{action:'sub',target:0}));act(g,0,{action:'sub',target:1});assert(!g.pending);assert.equal(g.players[1].bot,true)
+ assert.throws(()=>act(g,1,{action:'end'}),/бот/);assert.throws(()=>act(g,0,{action:'sub',target:0}));act(g,0,{action:'end'});drain(g);assert(botTurn(g));const r=g.round;for(let k=0;k<60&&g.round===r;k++)stepBot(g);assert(g.round>r)
+ act(g,1,{action:'back'});assert(!('sub' in g.players[1])&&!g.players[1].bot)
+ assert.throws(()=>join(g,'Новый','t9'),/Партия уже идёт/);act(g,0,{action:'sub',target:1});join(g,'Новый','t9');assert.equal(g.players[1].name,'Новый');assert.equal(g.players[1].token,'t9');assert(!g.players[1].bot)
+ act(g,0,{action:'sub',target:1});const n=act(g,0,{action:'reset'});assert(!n.players[1].bot)}
+// Возвращение посреди чужого выбора не сбивает уже данные ответы
+{const g=duel(36104,3);act(g,0,{action:'sub',target:1});g.players[0].hand=[36104];set(g,1,{hand:[36136]});play(g,36104);assert.equal(g.pending.q.who,0);act(g,1,{action:'back'});assert.equal(g.players[1].bot,true);label(g,'Маг1');drain(g);assert(!g.players[1].bot&&!('sub' in g.players[1]))}
+// Игрок пропал на выборе свойства: партия всё равно начинается
+{const g=fresh(2);join(g,'А','a');join(g,'Б','b');join(g,'В','c');act(g,0,{action:'start'});act(g,0,{action:'sub',target:1});for(const i of [0,2]){act(g,i,{action:'prop',card:g.players[i].props[0]});if(!g.players[i].third)act(g,i,{action:'choose',card:g.players[i].choices[0]})}
+ if(g.phase==='choose')assert(view(g,0).wait.length);for(let k=0;k<3&&g.phase==='choose';k++)for(const i of [0,2])if(g.players[i].choices.length)act(g,i,{action:'choose',card:g.players[i].choices[0]})
+ assert.equal(g.phase,'game')}
 // Каждая карта и каждый беспредел без ошибок и потерь
 let runs=0
 const part=+process.argv[2]||0,parts=+process.argv[3]||1

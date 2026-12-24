@@ -1,6 +1,9 @@
 // Общий обработчик стола. store: где лежат комнаты (база на сервере или память браузера ведущего)
 import {check,act,view,fresh,join,stepBot,botTurn} from './engine.js'
 const reply=(obj,status=200)=>({obj,status})
+// Кто давно не выходил на связь. Это знает только браузер ведущего: он один видит все запросы
+const QUIET=20000
+function absent(game,store){return game.players.flatMap((p,i)=>p.token&&!p.sub&&Date.now()-(store.seen.get(p.token)??store.since)>QUIET?[i]:[])}
 export async function handle(b,store){
  try{
  let {code,token,action}=b
@@ -21,8 +24,10 @@ export async function handle(b,store){
   let row=await store.get(code)
   check(row,'Комната не найдена')
   let game=JSON.parse(row.body),rev=row.rev
-  let i=game.players.findIndex(x=>!x.bot&&x.token===token)
-  if(action==='join'&&i<0){join(game,b.name,token);i=game.players.length-1}
+  store.seen?.set(token,Date.now())
+  const show=(game,rev,i)=>({code,rev,...store.seen?{away:absent(game,store)}:{},...view(game,i)})
+  let i=game.players.findIndex(x=>(!x.bot||x.sub!==undefined)&&x.token===token)
+  if(action==='join'&&i<0){join(game,b.name,token);i=game.players.findIndex(x=>x.token===token)}
   else{
    if(i<0)return reply({error:'Зайди в комнату по коду',missing:true},403)
    if(action==='sync'||action==='join'){
@@ -30,11 +35,11 @@ export async function handle(b,store){
      stepBot(game)
      game.lastActionRev=rev+1
      game.botAt=Date.now()+850
-    }else return reply(b.rev===rev?{same:true}:{code,rev,...view(game,i)})
+    }else return reply(b.rev===rev&&(!store.seen||String(b.away||'')===String(absent(game,store)))?{same:true}:show(game,rev,i))
    }else{
    game.lastActionRev??=rev
    const current=Number.isSafeInteger(b.rev)&&b.rev>=(game.lastActionRev??rev)&&b.rev<=rev
-   if(!current&&!['chat','choose','prop','trait'].includes(action))return reply({error:'Стол обновился. Повтори действие',state:{code,rev,...view(game,i)}},409)
+   if(!current&&!['chat','choose','prop','trait','sub','back'].includes(action))return reply({error:'Стол обновился. Повтори действие',state:show(game,rev,i)},409)
    const wasBot=botTurn(game),prevRound=game.round
    game=act(game,i,b)||game
    if(action!=='chat')game.lastActionRev=rev+1
@@ -42,7 +47,7 @@ export async function handle(b,store){
    }
   }
   const saved=await store.save(code,rev,JSON.stringify(game))
-  if(saved)return reply(action==='leave'&&i===b.target?{left:true}:{code,rev:rev+1,...view(game,i)})
+  if(saved)return reply(action==='leave'&&i===b.target?{left:true}:show(game,rev+1,i))
  }
  return reply({error:'Повтори действие'},409)
  }catch(e){if(e.message.includes('D1')||e.message.includes('SQL')){console.error(e);return reply({error:'База комнат временно недоступна'},500)}return reply({error:e.message},400)}
