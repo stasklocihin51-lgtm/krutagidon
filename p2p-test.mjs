@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 const mem={};globalThis.localStorage=new Proxy(mem,{get:(o,k)=>k==='getItem'?x=>o[x]??null:k==='setItem'?(x,v)=>{o[x]=String(v)}:k==='removeItem'?x=>{delete o[x]}:o[k]})
 Object.defineProperty(globalThis,'navigator',{value:{},configurable:true});globalThis.addEventListener??=()=>{}
 if(process.send){
- const {table}=await import('./app/p2p.js')
- process.on('message',async m=>{let s;try{s=await table(m.b)}catch(e){s={error:e.message}}process.send({n:m.n,s})})
+ const {table,watch}=await import('./app/p2p.js')
+ process.on('message',async m=>{if(m.watch)return watch(m.watch,()=>process.send({signal:Date.now()}));let s;try{s=await table(m.b)}catch(e){s={error:e.message}}process.send({n:m.n,s})})
  process.send({ready:1})
 }else{
- const kids=[],wait=new Map();let n=0
- for(let i=0;i<5;i++)await new Promise(ok=>{const k=fork(process.argv[1]);k.on('message',m=>m.ready?ok():(wait.get(m.n)(m.s),wait.delete(m.n)));kids.push(k)})
+ let signal;const kids=[],wait=new Map();let n=0
+ for(let i=0;i<5;i++)await new Promise(ok=>{const k=fork(process.argv[1]);k.on('message',m=>m.signal?signal?.(m.signal):m.ready?ok():(wait.get(m.n)(m.s),wait.delete(m.n)));kids.push(k)})
  const token=i=>String(i).repeat(40),times=[];let code=''
  const raw=(i,action,x={})=>{const id=++n,t=Date.now();return new Promise(ok=>{wait.set(id,s=>{if(i)times.push(Date.now()-t);ok(s)});kids[i].send({n:id,b:{token:token(i),name:'Тест '+i,action,code,...x}})})}
  const call=async(i,a,x)=>{const s=await raw(i,a,x);assert(!s.error,a+': '+s.error);return s}
@@ -30,6 +30,10 @@ if(process.send){
  }
  times.sort((a,b)=>a-b)
  console.log('P2P: PASS · игроков 5 · действий',steps,'· раунд',s.round,'· ответ гостю, мс: медиана',times[times.length>>1],'· 95%',times[Math.floor(times.length*.95)],'· максимум',times.at(-1))
+ // ведущий сделал действие: гость узнаёт сам, без опроса
+ kids[1].send({watch:code});await new Promise(r=>setTimeout(r,1500));const push=[]
+ for(let i=0;i<8;i++){const t=Date.now(),got=new Promise((ok,no)=>{signal=ok;setTimeout(()=>no(Error('сигнал не дошёл')),6000)});await call(0,'chat',{text:'раз '+i});push.push(await got-t);await new Promise(r=>setTimeout(r,700))}
+ console.log('Сигнал гостю о чужом ходе, мс:',push.join(' '))
  // чужой код и пропавший ведущий
  assert((await raw(1,'sync',{token:'f'.repeat(40)})).missing)
  kids[0].kill();const t=Date.now(),e=await raw(1,'chat',{text:'ау'});assert.match(e.error,/Ведущий не на связи/);console.log('Без ведущего гость получает понятный ответ через',Date.now()-t,'мс')

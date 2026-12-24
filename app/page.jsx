@@ -1,7 +1,8 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {Users,Bot,Pause,Play,ScrollText,Copy,LogOut,Plus,Minus,X,Flame,Zap,Heart,Skull,MessageCircle,Settings,Check,Crown,UserRound,Layers,Eye,Dices,Triangle,Star,Send,Shield,BookOpen,SquareArrowOutUpRight,RotateCcw} from 'lucide-react'
-import {base,p2p,table} from './net'
+import {Users,Bot,Pause,Play,ScrollText,Copy,LogOut,Plus,Minus,X,Flame,Zap,Heart,Skull,MessageCircle,Settings,Check,Crown,UserRound,Layers,Eye,Dices,Triangle,Star,Send,Volume2,VolumeX,Shield,BookOpen,SquareArrowOutUpRight,RotateCcw} from 'lucide-react'
+import {base,p2p,table,watch} from './net'
+import {useFx,Peek,mouse,wake,useMute} from './fx'
 import {stats,score,isEvent} from './data'
 import {Activity,Social} from './social'
 import {Choice,Banners,Fix,Coach,EventFlash,Tour,canBuy,canUse,canSkill,canRedeem,bill} from './auto'
@@ -21,6 +22,7 @@ export default function Game(){
  const [count,setCount]=useState(1)
  const [wide,setWide]=useState(false),[dock,setDock]=useState(null),[read,markRead]=useState(''),[focusLog,focus]=useState(0)
  const [tour,setTour]=useState(false)
+ const {pops,banner}=useFx(g),[mute,toggleMute]=useMute()
  const live=useRef(null),lock=useRef(false),timer=useRef(null)
  const me=g?.me,p=g?.players[me],host=me===0,mine=g?.turn===me,game=g?.phase==='game',two=g?.v===2,auto=!!g?.auto
  const visible=!!g&&(dock??(wide&&game)),messages=g?.chat||[]
@@ -33,6 +35,7 @@ export default function Game(){
  function endTour(){localStorage.setItem(tourKey,'1');setTour(false)}
  const flash=t=>{T(t);clearTimeout(timer.current);timer.current=setTimeout(()=>T(''),3300)}
  function close(){M(null);A(null)}
+ function ask(text,run){A(null);M({type:'ask',text,run})}
  function home(){live.current=null;W('');setDock(null);markRead('');setG(null);close();O(false);J(false);C('');history.replaceState(null,'',base);L(localStorage.getItem('kruta-last')||'')}
  function accept(s){if(s.code===live.current?.code&&s.rev<live.current.rev)return;live.current=s;setG(s)}
  async function send(action,fields={},hide=false){
@@ -62,6 +65,8 @@ export default function Game(){
   N(localStorage.getItem('nickname')||'');L(localStorage.getItem('kruta-last')||'')
   if(room){J(true);C(room);if(localStorage.getItem(key(room)))send('sync',{code:room})}
  },[])
+ useEffect(()=>{if(g?.code)return watch(g.code,()=>send('sync'))},[g?.code])
+ useEffect(()=>{addEventListener('pointerdown',wake);return ()=>removeEventListener('pointerdown',wake)},[])
  useEffect(()=>{
   let pending=false
   const tick=setInterval(async ()=>{
@@ -74,7 +79,20 @@ export default function Game(){
  },[botActive,g?.paused,!!modal,visible])
  async function copy(link=false){let s=link?new URL(base+'?room='+g.code,location.href).href:g.code;try{await navigator.clipboard.writeText(s);flash(link?'Ссылка скопирована':'Код скопирован')}catch{prompt('Скопируй для друзей',s)}}
  function open(type,extra={}){A(null);M({type,...extra});if(type==='player')R(p.trait||'')}
+ // Сыграть руку подряд. Остановится, если карта просит выбора
+ async function playAll(){
+  for(let n=0;n<40;n++){
+   const s=live.current,q=s?.players[s.me]
+   if(!s||s.phase!=='game'||s.turn!==s.me||s.pending||!q.hand.length)return
+   const simple=q.hand.filter(c=>[36000,36001,36003].includes(c)).length>1
+   await send(simple?'simple':'play',simple?{}:{card:q.hand[0],zone:'hand',idx:0},true)
+   if(live.current===s)return
+   await new Promise(r=>setTimeout(r,260))
+  }
+ }
  function card(id,z='view',k=0,owner=me){
+  // Мышью карту видно при наведении, поэтому нажатие сразу играет её
+  if(z==='hand'&&owner===me&&auto&&game&&mine&&!g.pending&&!modal&&mouse())return busy?undefined:send('play',{card:id,zone:z,idx:k},true)
   if(modal)A(modal)
   M({type:'card',id,z,k,owner});H(me);D(z==='discard'?'hand':'discard');F(g.auto&&game&&stats[id]?bill(g,z,id).need:0)
  }
@@ -82,9 +100,9 @@ export default function Game(){
   return <div className={'row '+cls}>{cards.map((id,k)=><button className={'card'+(canBuy(g,z,id)||owner===me&&canUse(g,z,id)?' can':'')} key={k+'-'+id} title={names[id]||tokenText[id]||propText[id]} onClick={()=>card(id,z,k,owner)}><img alt={names[id]||tokenText[id]||propText[id]||(label[z]||'Карта')+' '+(k+1)} src={img(id)}/>{z==='market'&&!!g.toppings[k]&&<b className="chip">▲ {g.toppings[k]}</b>}</button>)}</div>
  }
  function player(q,i){
-  return <button key={i} style={{'--pc':color[i]}} className={'seat '+(i===g.turn&&game?'active':'')} onClick={()=>open('player',{i})}>
+  return <button key={i} style={{'--pc':color[i]}} className={'seat '+(i===g.turn&&game?'active ':'')+(pops.some(x=>x.i===i&&(x.kind==='down'||x.kind==='dead'))?'struck':'')} onClick={()=>open('player',{i})}>
    <b className={'avatar'+(face(q)?' face':'')} style={face(q)?{backgroundImage:'url('+img(face(q).img)+')'}:undefined}>{face(q)?null:q.bot?<Bot/>:q.name.slice(0,1).toUpperCase()}</b><span><strong>{q.name}{q.bot?' · бот':''}{me===i?' • ты':''} {g.trophy===i&&'🏆'}{g.city===i&&'🐙'}{q.loser&&' 🤡'}</strong>
-   <small>{q.hp===undefined?i===0?'Ведущий':q.bot?'Автоход':'В комнате':<><Heart size={14} fill="#ff6086" color="#ff6086"/>{q.hp} <Zap size={14} color="gold" fill="gold"/>{q.power} <Skull size={14}/>{q.dead} {two&&<><Triangle size={13} color="orange" fill="orange"/>{q.chips}</>}</>}</small></span></button>
+   <small>{q.hp===undefined?i===0?'Ведущий':q.bot?'Автоход':'В комнате':<><Heart size={14} fill="#ff6086" color="#ff6086"/>{q.hp} <Zap size={14} color="gold" fill="gold"/>{q.power} <Skull size={14}/>{q.dead} {two&&<><Triangle size={13} color="orange" fill="orange"/>{q.chips}</>}</>}</small></span>{game&&<i className={'hp'+(q.hp<7?' low':'')} style={{width:Math.min(100,q.hp*100/(q.prop==='pb8'?25:q.loser?15:20))+'%'}}/>}{pops.filter(x=>x.i===i).map((x,k)=><em key={x.id} className={'pop '+x.kind} style={{right:12+k*46}}>{x.text}</em>)}</button>
  }
  function skill(){
   const s=skills[p.prop]
@@ -98,8 +116,9 @@ export default function Game(){
   let m=modal
   if(m.type==='rules')return basic
   if(!g)return null
+  if(m.type==='ask')return <><h2>Точно?</h2><p>{m.text}</p><div className="actions"><Button className="primary" disabled={busy} onClick={()=>{close();m.run()}}>Да</Button><Button onClick={close}>Отмена</Button></div></>
   let q=g.players[m.i],i=m.i
-  if(m.type==='settings')return <><h2>Комната {g.code}</h2><div className="actions"><Button onClick={()=>copy(true)}><Copy/>Пригласить по ссылке</Button><Button onClick={()=>open('rules')}><BookOpen/>Как играть</Button>{host&&game&&<><Button onClick={()=>{if(confirm('Передать ход следующему игроку?'))send('end',{force:true},true)}}>Пропустить ход игрока</Button><Button onClick={()=>{if(confirm('Перейти к подсчёту очков?'))send('finish')}}>Завершить партию</Button></>}{host&&g.phase!=='lobby'&&<Button onClick={()=>{if(confirm('Сбросить партию и вернуться в комнату всей компанией?'))send('reset')}}><RotateCcw/>Начать заново</Button>}{!host&&g.phase==='lobby'&&<Button onClick={()=>send('leave',{target:me})}>Освободить место</Button>}<Button onClick={home}><LogOut/>Главное меню</Button></div><p>Для возвращения на своё место открой ссылку комнаты в том же браузере. Вход с другого устройства займёт новое место.</p></>
+  if(m.type==='settings')return <><h2>Комната {g.code}</h2><div className="actions"><Button onClick={()=>copy(true)}><Copy/>Пригласить по ссылке</Button><Button onClick={()=>open('rules')}><BookOpen/>Как играть</Button>{host&&game&&<><Button onClick={()=>{ask('Передать ход следующему игроку?',()=>send('end',{force:true},true))}}>Пропустить ход игрока</Button><Button onClick={()=>{ask('Перейти к подсчёту очков?',()=>send('finish'))}}>Завершить партию</Button></>}{host&&g.phase!=='lobby'&&<Button onClick={()=>{ask('Сбросить партию и вернуться в комнату всей компанией?',()=>send('reset'))}}><RotateCcw/>Начать заново</Button>}{!host&&g.phase==='lobby'&&<Button onClick={()=>send('leave',{target:me})}>Освободить место</Button>}<Button onClick={toggleMute}>{mute?<VolumeX/>:<Volume2/>}{mute?'Включить звук':'Выключить звук'}</Button><Button onClick={home}><LogOut/>Главное меню</Button></div><p>Для возвращения на своё место открой ссылку комнаты в том же браузере. Вход с другого устройства займёт новое место.</p></>
   if(m.type==='player'&&q)return <><h2>{q.name}</h2>{g.phase==='lobby'?host&&i!==0?<Button onClick={()=>send('leave',{target:i},true)}>Освободить место</Button>:<p>{i===0?'Ведущий':'За столом'}</p>:<>
   {face(q)&&<div className="wizard"><button className="card" onClick={()=>card(face(q).img)}><img src={img(face(q).img)} alt={face(q).name}/></button><div><strong>{face(q).name}</strong>{q.prop&&<button className="card prop" onClick={()=>card(q.prop)}><img src={img(q.prop)} alt={propText[q.prop]}/></button>}{i===me&&game&&skill()}</div></div>}
   {q.tokens?.length>0&&<><h3>Жетоны дохлого колдуна · {q.dead}</h3>{row('view',q.tokens,i,'grid skulls')}{i===me&&q.tokens.includes('tb4')&&game&&<Button disabled={busy||!canRedeem(g)} onClick={()=>send('redeem',{},true)}>Уничтожить жетон −8 за 5 чипсин</Button>}</>}
@@ -108,7 +127,7 @@ export default function Game(){
   <div className="actions">{(mine||host)&&<><Button onClick={()=>send('trophy',{target:i})}>{g.trophy===i?'Вернуть приз':'Передать приз'}</Button>{!two&&<Button onClick={()=>send('city',{target:i})}>{g.city===i?'Вернуть':'Передать'} Р’льех</Button>}</>}{two&&(mine||host||me===i)&&<Button onClick={()=>send('loser',{target:i})}>{q.loser?'Снять':'Дать'} жетон лошары</Button>}{(mine||i===me)&&<Button onClick={()=>send('reveal',{zone:'deck',target:i},true)}><Eye/>Вскрыть верхнюю карту</Button>}</div>
   {i===me?<form className="line" onSubmit={e=>{e.preventDefault();send('trait',{text:trait},true)}}><input placeholder="Колдун и его свойство" value={trait} maxLength={90} onChange={e=>R(e.target.value)}/><button><Check/></button></form>:<p>{q.trait||'Свойство не указано'}</p>}</>}
   {g.phase==='score'?<>{adjust(q,i,'bonus','Поправка ПО')}{row('view',score(q,g.players).cards,i,'grid')}</>:['fam','play','stay','discard'].map(z=>q[z].length>0&&<div key={z}><h3>{label[z]}</h3>{row(z,q[z],i,'grid')}</div>)}</>}</>
-  if(m.type==='stock')return <><h2>Стопки и жетоны</h2><p>В запасе жетонов смерти: {g.deadPool} {two&&' · чипсин: '+g.bank}</p>{!auto&&<div className="actions">{['main','legend'].map((z,j)=><Button key={z} disabled={!mine||!g[z]} onClick={()=>send('reveal',{zone:z},true)}><Eye/>{j?'Легенды':'Основная'} · {g[z]}</Button>)}<Button disabled={!mine} onClick={()=>send('fill',{},true)}>Пополнить рынок</Button></div>}
+  if(m.type==='stock')return <><h2>Стопки и жетоны</h2><p>До конца партии осталось: жетонов смерти {g.deadPool}, карт для барахолки {g.main}, легенд {g.legend}. Она закончится, как только что-то одно иссякнет.</p><p>{two&&'Чипсин в запасе: '+g.bank}</p>{!auto&&<div className="actions">{['main','legend'].map((z,j)=><Button key={z} disabled={!mine||!g[z]} onClick={()=>send('reveal',{zone:z},true)}><Eye/>{j?'Легенды':'Основная'} · {g[z]}</Button>)}<Button disabled={!mine} onClick={()=>send('fill',{},true)}>Пополнить рынок</Button></div>}
   <div className="objects">{[two?'obj11_0':'obj22_0',...two?['obj137_0','obj14_0']:['obj20_0']].map((id,j)=><button key={id} onClick={()=>card(id)}><img src={img(id)} alt=""/>{j===0?'Приз':two?j===1?'Меню':'Лошара':'Р’льех'}</button>)}</div>
   {g.special.length>0&&<><h3>Особые карты</h3>{row('special',g.special)}</>}
   <h3>Уничтожено · {g.trash.length}</h3>{row('trash',g.trash,me,'grid')}</>
@@ -145,7 +164,7 @@ export default function Game(){
  <form className="box start" onSubmit={e=>{e.preventDefault();send(joining?'join':'create')}}>
  <div className="tabs">{['Создать комнату','Войти по коду'].map((s,i)=><Button key={s} onClick={()=>J(!!i)} className={joining===!!i?'on':''}>{s}</Button>)}</div>
  <label>Твоё имя<div className="input"><UserRound/><input autoComplete="nickname" value={name} onChange={e=>N(e.target.value)} placeholder="Имя колдуна" required maxLength={18}/></div></label>
- {joining?<label>Код комнаты<input required minLength={7} maxLength={7} value={code} onChange={e=>C(clean(e.target.value))} placeholder="7 символов" autoCapitalize="characters"/></label>:<div><label>Выбери игру</label><div className="versions">{[1,2].map(j=><Button aria-pressed={v===j} className={'version v'+j+(v===j?' chosen':'')} key={j} onClick={()=>V(j)}><img alt="" src={img(j===1?'obj22_0':'obj11_0')}/><span><b>Крутагидон {j}</b><small>{j===1?'Всё считается само':'Тоже само, плюс чипсины'}</small></span><i>{v===j&&<Check/>}</i></Button>)}</div></div>}
+ {joining?<label>Код комнаты<input required minLength={7} maxLength={7} value={code} onChange={e=>C(clean(e.target.value))} placeholder="7 символов" autoCapitalize="characters"/></label>:<div><label>Выбери игру</label><div className="versions">{[1,2].map(j=><Button aria-pressed={v===j} className={'version v'+j+(v===j?' chosen':'')} key={j} onClick={()=>V(j)}><img alt="" src={img(j===1?'obj22_0':'obj11_0')}/><span><b>Крутагидон {j}</b><small>{j===1?'Всё считается само':'То же самое плюс чипсины'}</small></span><i>{v===j&&<Check/>}</i></Button>)}</div></div>}
  <button disabled={busy||!name.trim()||joining&&code.length!==7} className="primary big">{joining?<Users/>:<Dices/>}{busy?'Подключение…':joining?'Войти в комнату':'Создать комнату'}</button>
  {!joining&&<div className="practice"><Button disabled={busy} onClick={()=>send('create',{practice:true,count,name:name.trim()||'Игрок'})}><Bot/>Играть с ботами</Button><div className="botcount">{[1,2,3,4].map(n=><Button key={n} aria-label={'Ботов — '+n} aria-pressed={count===n} onClick={()=>setCount(n)}>{n}</Button>)}</div></div>}
  {last&&!joining&&<Button className="link" onClick={()=>send('sync',{code:last})}>Вернуться за стол {last}</Button>}</form></div></div>:
@@ -166,17 +185,18 @@ export default function Game(){
  {g.revealed.length>0&&<section><h3>Открыто на столе</h3>{row('revealed',g.revealed)}</section>}
  <div className="table"><section className="market"><h3>Барахолка <small>В колоде {g.main}</small></h3>{row('market',g.market)}</section>
  <section className="legend"><h3>{two?'Барахолка легенд':'Легенда'} <small>Ещё {g.legend}</small></h3>{row('legends',g.legends)}</section>
- <section className="reserve"><h3>Запас</h3><div className="row">{['magic','weak'].map(z=><button key={z} className={'card'+(z==='magic'&&canBuy(g,z,36005)?' can':'')} disabled={!g[z].length} onClick={()=>card(g[z][0],z)}><img alt={label[z]} src={img(z==='magic'?36005:36000)}/><b className="chip">{g[z].length}</b></button>)}</div></section></div>
- {(!auto||g.players.some(x=>x.play.length||x.stay.length))&&<div className="played">{g.players.map((x,j)=>[...x.play,...x.stay].length>0&&<section key={j}><h3 style={{color:color[j]}}>{x.name}</h3>{x.play.length>0&&row('play',x.play,j)}{x.stay.length>0&&<><small>Постоянки</small>{row('stay',x.stay,j)}</>}</section>)}{g.players.every(x=>!x.play.length&&!x.stay.length)&&<span>Здесь появятся сыгранные карты</span>}</div>}
- <section className="desk"><Coach g={g}/><div className="control"><h3>Твоя рука · {p.hand.length}</h3>{auto?<><div className="power"><b>⚡ {p.power}</b>{two&&<b className="chips">▲ {p.chips}</b>}</div>{mine&&p.hand.filter(c=>[36000,36001,36003].includes(c)).length>1&&<Button disabled={busy||!!g.pending} onClick={()=>send('simple')}>Сыграть простые</Button>}{skill()}<span className="deckCount">Колода · {p.deck}</span></>:<><div className="power"><Button aria-label="Уменьшить мощь" onClick={()=>send('adjust',{field:'power',delta:-1})}><Minus/></Button><b>⚡ {p.power}</b><Button aria-label="Увеличить мощь" onClick={()=>send('adjust',{field:'power',delta:1})}><Plus/></Button></div>
+ <section className="reserve"><h3>Запас <small title="Жетонов смерти до конца партии">☠ {g.deadPool}</small></h3><div className="row">{['magic','weak'].map(z=><button key={z} className={'card'+(z==='magic'&&canBuy(g,z,36005)?' can':'')} disabled={!g[z].length} onClick={()=>card(g[z][0],z)}><img alt={label[z]} src={img(z==='magic'?36005:36000)}/><b className="chip">{g[z].length}</b></button>)}</div></section></div>
+ {<div className="played">{g.players.map((x,j)=>[...x.play,...x.stay].length>0&&<section key={j}><h3 style={{color:color[j]}}>{x.name}</h3>{x.play.length>0&&row('play',x.play,j)}{x.stay.length>0&&<><small>Постоянки</small>{row('stay',x.stay,j)}</>}</section>)}{g.players.every(x=>!x.play.length&&!x.stay.length)&&<span>Здесь появятся сыгранные карты</span>}</div>}
+ <section className="desk"><Coach g={g}/><div className="control"><h3>Твоя рука · {p.hand.length}</h3>{auto?<><div className="power"><b>⚡ {p.power}</b>{two&&<b className="chips">▲ {p.chips}</b>}</div>{mine&&p.hand.length>0&&<Button className="playAll" disabled={busy||!!g.pending} onClick={playAll}>Сыграть всё</Button>}{skill()}<span className="deckCount">Колода · {p.deck}</span></>:<><div className="power"><Button aria-label="Уменьшить мощь" onClick={()=>send('adjust',{field:'power',delta:-1})}><Minus/></Button><b>⚡ {p.power}</b><Button aria-label="Увеличить мощь" onClick={()=>send('adjust',{field:'power',delta:1})}><Plus/></Button></div>
  <Button onClick={()=>send('draw')}>Добрать · {p.deck}</Button></>}<Button onClick={()=>open('player',{i:me})}>Сброс · {p.discard.length}</Button>
- <Button disabled={!mine||busy||g.events.length>0||!!g.pending} className="primary" onClick={()=>{const idle=[...p.play,...p.stay].find(c=>canUse(g,'play',c));if(!p.hand.length&&!idle||confirm(auto?!p.hand.length?'Свойство карты «'+names[idle]+'» ещё не применено. Завершить ход?':'На руке остались карты. Они уйдут в сброс. Завершить ход?':'Сбросить остаток руки и передать ход?'))send('end')}}>Завершить ход</Button></div>
+ <Button disabled={!mine||busy||g.events.length>0||!!g.pending} className="primary" onClick={()=>{const idle=[...p.play,...p.stay].find(c=>canUse(g,'play',c));if(!p.hand.length&&!idle)send('end');else ask(auto?!p.hand.length?'Свойство карты «'+names[idle]+'» ещё не применено. Завершить ход?':'На руке остались карты. Они уйдут в сброс. Завершить ход?':'Сбросить остаток руки и передать ход?',()=>send('end'))}}>Завершить ход</Button></div>
  <div className="hand">{row('hand',p.hand)}{p.fam.length>0&&<div className="familiar">{row('fam',p.fam)}<small>Фамильяр</small></div>}</div></section></>}
- {g.phase==='score'&&<div className="box lobby"><h2>Итоги партии</h2>{g.winner!=null&&<div className="champion"><Crown/>{g.players[g.winner].name} побеждает с Палочкой-ушаталочкой!</div>}<p>Нажми имя, чтобы проверить карты и добавить очки за особые эффекты. Штрафы и особые условия жетонов и свойств уже учтены.</p>{g.players.map((x,i)=>({...score(x,g.players),x,i})).sort((a,b)=>Number(b.i===g.winner)-Number(a.i===g.winner)||b.total-a.total||b.legends-a.legends||a.x.dead-b.x.dead).map(({x,i,total,legends})=><button className="result" key={i} onClick={()=>open('player',{i})}><b>{i===g.winner&&'🏆 '}{x.name}</b><small>{legends} легенд · {x.dead} ☠</small><strong>{total} ПО</strong></button>)}{host&&<div className="actions"><Button onClick={()=>send('resume')}>Вернуться к партии</Button><Button className="primary" onClick={()=>{if(confirm('Начать заново всей компанией?'))send('reset')}}>Ещё партию</Button></div>}</div>}
+ {g.phase==='score'&&<div className="box lobby"><h2>Итоги партии</h2>{g.winner!=null&&<div className="champion"><Crown/>{g.players[g.winner].name} побеждает с Палочкой-ушаталочкой!</div>}<p>Нажми имя, чтобы проверить карты и добавить очки за особые эффекты. Штрафы и особые условия жетонов и свойств уже учтены.</p>{g.players.map((x,i)=>({...score(x,g.players),x,i})).sort((a,b)=>Number(b.i===g.winner)-Number(a.i===g.winner)||b.total-a.total||b.legends-a.legends||a.x.dead-b.x.dead).map(({x,i,total,legends})=><button className="result" key={i} onClick={()=>open('player',{i})}><b>{i===g.winner&&'🏆 '}{x.name}</b><small>{legends} легенд · {x.dead} ☠</small><strong>{total} ПО</strong></button>)}{host&&<div className="actions"><Button onClick={()=>send('resume')}>Вернуться к партии</Button><Button className="primary" onClick={()=>{ask('Начать заново всей компанией?',()=>send('reset'))}}>Ещё партию</Button></div>}</div>}
  </div>}
  {visible&&<><div className="socialShade" onClick={()=>setDock(false)}/><Social g={g} color={color} hide={()=>setDock(false)} card={card} msg={msg} W={W} busy={busy} send={send} focusLog={focusLog}/></>}
  {modal&&<div className="overlay" onClick={close}><div role="dialog" aria-modal="true" className={'box popup pop-'+modal.type} onClick={e=>e.stopPropagation()}><Button className="close" aria-label="Закрыть" onClick={close}><X/></Button>{panel()}</div></div>}
  {game&&auto&&<><Choice key={g.pending?.n+'-'+g.pending?.at} g={g} busy={busy} send={send} color={color}/><EventFlash g={g}/></>}
+ {banner>0&&!tour&&<div className="myTurn" key={banner} role="status">Твой ход!</div>}<Peek/>
  {tour&&<Tour done={endTour} v={g?.v??v}/>}
  {toast&&<div className="toast" role="status">{toast}</div>}
  </main>

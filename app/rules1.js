@@ -41,11 +41,12 @@ export function* chooseCard(g,who,text,card,zones,{filter=()=>true,skip,good=fal
 }
 export const pull=(p,o)=>p[o.zone].splice(o.idx,1)[0]
 
+const lives=n=>n%10===1&&n%100!==11?' жизнь':n%10>1&&n%10<5&&(n%100<10||n%100>20)?' жизни':' жизней'
 export function heal(g,i,n){
  const p=g.players[i];if(n<=0)return
  const total=n*2**p.stay.filter(c=>c===36152).length,was=p.hp
  p.hp=Math.max(was,Math.min(cap(p),p.hp+total))
- if(p.hp>was)note(g,p.name+' · +'+(p.hp-was)+' жизней')
+ if(p.hp>was)note(g,p.name+' · +'+(p.hp-was)+lives(p.hp-was))
 }
 export function hit(g,t,n,ctx){
  const p=g.players[t],from=ctx.src!=null&&!ctx.plain?g.players[ctx.src]:null
@@ -56,7 +57,7 @@ export function hit(g,t,n,ctx){
  if(n<=0)return false
  if(ctx.card===36006&&!ctx.plain&&has(p,'ta2'))n+=3
  p.hp-=n;ctx.dealt=(ctx.dealt||0)+n
- note(g,p.name+' · −'+n+' жизней'+(ctx.card?' · '+(names[ctx.card]||label3(ctx.card)):''),ctx.card)
+ note(g,p.name+' · −'+n+lives(n)+(ctx.by!=null&&ctx.by!==t?' · бьёт '+nm(g,ctx.by)+(ctx.card?',':''):ctx.card?' ·':'')+(ctx.card?' '+(names[ctx.card]||label3(ctx.card)):''),ctx.card)
  if(from&&t!==ctx.src&&ctx.src===g.turn&&from.stay.includes(1423))heal(g,ctx.src,n)
  if(p.hp>0)return false
  p.hp=life(p)

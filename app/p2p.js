@@ -13,9 +13,21 @@ const read=code=>{try{return JSON.parse(localStorage.getItem(ROOM+code))}catch{r
 const write=(code,rev,body)=>localStorage.setItem(ROOM+code,JSON.stringify({rev,body,updated:Date.now()}))
 const own=()=>Object.keys(localStorage).filter(k=>k.startsWith(ROOM)).map(k=>k.slice(ROOM.length))
 const store={
- add(code,body){for(const c of own())if(Date.now()-(read(c)?.updated||0)>30*DAY)localStorage.removeItem(ROOM+c);write(code,1,body)},
+ add(code,body){for(const c of own())if(Date.now()-(read(c)?.updated||0)>30*DAY)localStorage.removeItem(ROOM+c);write(code,1,body);changed(code)},
  get:read,
- save(code,rev,body){if(read(code)?.rev!==rev)return false;write(code,rev+1,body);return true}
+ save(code,rev,body){if(read(code)?.rev!==rev)return false;write(code,rev+1,body);changed(code);return true}
+}
+// Стол изменился: ведущий сразу сообщает всем, чтобы они не ждали очередного опроса
+const watchers=new Map()
+const wakeUp=code=>watchers.get(code)?.forEach(f=>f())
+async function changed(code){setTimeout(()=>wakeUp(code));const {topic,key}=await room(code);publish(topic+'/all',await seal(key,{t:Date.now()}))}
+export function watch(code,fn){
+ if(!watchers.has(code))watchers.set(code,new Set())
+ watchers.get(code).add(fn)
+ // Сигнал приходит по трём каналам, хватает первого
+ let last=0
+ room(code).then(({topic,key})=>{if(!read(code))listen(topic+'/all',async data=>{const m=await unseal(key,data);if(m&&m.t>last){last=m.t;wakeUp(code)}})})
+ return ()=>watchers.get(code).delete(fn)
 }
 let queue=Promise.resolve()
 const local=b=>queue=queue.then(()=>handle(b,store)).then(r=>r.obj)
