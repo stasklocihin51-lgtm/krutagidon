@@ -103,6 +103,17 @@ assert.equal(score({hand:[36126,36126,36132],discard:[],play:[],stay:[],deck:[],
 {const g=fresh(2);join(g,'А','a');join(g,'Б','b');join(g,'В','c');act(g,0,{action:'start'});act(g,0,{action:'sub',target:1});for(const i of [0,2]){act(g,i,{action:'prop',card:g.players[i].props[0]});if(!g.players[i].third)act(g,i,{action:'choose',card:g.players[i].choices[0]})}
  if(g.phase==='choose')assert(view(g,0).wait.length);for(let k=0;k<3&&g.phase==='choose';k++)for(const i of [0,2])if(g.players[i].choices.length)act(g,i,{action:'choose',card:g.players[i].choices[0]})
  assert.equal(g.phase,'game')}
+// Короткая партия: включает ведущий, доигрывается до конца, сохраняется для следующей; обычная не меняется
+for(const v of [1,2])for(const n of [2,3,4,5]){
+ const mk=short=>{const g=fresh(v);join(g,'А','a');for(let i=1;i<n;i++)act(g,0,{action:'addBot'});if(short)act(g,0,{action:'short'});act(g,0,{action:'start'});return g}
+ const full=mk(false),g=mk(true),real=g.legend.concat(g.legends).filter(c=>!isEvent(c)).length
+ assert.equal(full.deadPool,n*4);assert.equal(full.legend.length+full.legends.length+full.trash.filter(c=>c>=1433&&c<=1439).length,v===1?11-n:40)
+ assert.equal(g.deadPool,Math.ceil(n*1.5));assert.equal(g.tokens.length,g.deadPool);assert.equal(real,v===1?3:6+n)
+ const p=g.players[0];for(let k=0;k<6&&g.phase==='choose';k++)act(g,0,p.props.length?{action:'prop',card:p.props[0]}:{action:'choose',card:p.choices[0]})
+ p.bot=true;for(let k=0;k<20000&&g.phase==='game';k++)stepBot(g);assert.equal(g.phase,'score');delete p.bot
+ assert.equal(act(g,0,{action:'reset'}).short,true);assert(!act(full,0,{action:'reset'}).short)
+}
+{const g=fresh(1);join(g,'А','a');join(g,'Б','b');assert.throws(()=>act(g,1,{action:'short'}))}
 // Каждая карта и каждый беспредел без ошибок и потерь
 let runs=0
 const part=+process.argv[2]||0,parts=+process.argv[3]||1

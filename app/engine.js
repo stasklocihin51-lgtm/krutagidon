@@ -53,12 +53,16 @@ export function join(g,name,token){
  check(!g.players.some(same),'Такое имя уже занято')
  g.players.push({name,token});note(g,name+' за столом')
 }
+// Короткая партия: меньше жетонов смерти и легенд, остальные правила те же
+// (числа подобраны прогонами ботов: партия короче примерно на треть)
+const SHORT={dead:n=>Math.ceil(1.5*n),legends1:2,legends2:n=>6+n}
 function start(g){
  const n=g.players.length,one=g.v===1
  check(n>=2,'Нужен ещё хотя бы один игрок')
  const ids=(all,s)=>shuffle(Object.keys(all).filter(id=>id.startsWith(s))),props=ids(propText,one?'pa':'pb')
+ const dead=g.short?SHORT.dead(n):n*4
  let fam=shuffle([...decks[one?151:10],...g.promo?decks[one?123:5]:[]])
- Object.assign(g,{phase:'choose',auto:true,pending:null,fix:null,turn:g.players.some(p=>p.bot)?0:random(n),round:1,trophy:-1,city:-1,deadPool:n*4,tokens:ids(tokenText,one?'ta':'tb').slice(0,n*4),due:[],main:shuffle(decks[one?149:8]),legend:one?[...shuffle(decks[150].filter(x=>x!==36167)).slice(0,10-n),36167]:shuffle(decks[9]),magic:Array(one?16:15).fill(36005),weak:Array(one?16:15).fill(36000),market:[],legends:[],events:[],toppings:[],trash:[],revealed:[],special:one?[]:g.promo?[36002,1518]:[36002]})
+ Object.assign(g,{phase:'choose',auto:true,pending:null,fix:null,turn:g.players.some(p=>p.bot)?0:random(n),round:1,trophy:-1,city:-1,deadPool:dead,tokens:ids(tokenText,one?'ta':'tb').slice(0,dead),due:[],main:shuffle(decks[one?149:8]),legend:one?[...shuffle(decks[150].filter(x=>x!==36167)).slice(0,g.short?SHORT.legends1:10-n),36167]:g.short?shuffle([...shuffle(decks[9].filter(x=>!isEvent(x))).slice(0,SHORT.legends2(n)),...shuffle(decks[9].filter(isEvent)).slice(0,2)]):shuffle(decks[9]),magic:Array(one?16:15).fill(36005),weak:Array(one?16:15).fill(36000),market:[],legends:[],events:[],toppings:[],trash:[],revealed:[],special:one?[]:g.promo?[36002,1518]:[36002]})
  for(const p of g.players){
   Object.assign(p,{choices:fam.splice(0,2),fam:[],hp:20,chips:0,power:0,loser:false,bonus:0,dead:0,hand:[],deck:shuffle([...Array(6).fill(36001),one?36006:36004,36003,36003,36003]),discard:[],play:[],stay:[],tokens:[],prop:null,extra:[],props:props.splice(0,one&&n===5?1:2),trait:'',limit:5,fx:newFx()})
   draw(p,5)
@@ -103,7 +107,7 @@ function perform(g,i,b){
  check(p&&Number.isInteger(t)&&q)
  const say=(s,id)=>note(g,p.name+' · '+s,id)
  if(a==='chat'){check(!p.bot&&typeof b.text==='string'&&b.text.trim()&&b.text.length<=200);const message=b.text.trim();note(g,p.name+' · '+message,undefined,{author:p.name,message});return}
- if(a==='reset'){check(host);let n=fresh(g.v);n.promo=g.promo;n.chat=g.chat.slice();n.log=n.chat.slice();n.players=g.players.map(({name,token,bot,sub})=>({name,token,bot:sub===undefined?bot:undefined}));return n}
+ if(a==='reset'){check(host);let n=fresh(g.v);n.promo=g.promo;if(g.short)n.short=true;n.chat=g.chat.slice();n.log=n.chat.slice();n.players=g.players.map(({name,token,bot,sub})=>({name,token,bot:sub===undefined?bot:undefined}));return n}
  if(a==='sub'){
   check(host&&t>0&&!q.bot&&!q.sub&&['choose','game'].includes(g.phase));seat(g,t,{sub:true})
   if(g.fix?.need.includes(t))g.fix=null
@@ -113,6 +117,7 @@ function perform(g,i,b){
  check(!p.sub,'Сейчас за тебя играет бот. Нажми «Вернуться в игру»')
  if(g.phase==='lobby'){
   if(a==='promo'){check(host);g.promo=!g.promo}
+  else if(a==='short'){check(host);g.short=!g.short}
   else if(a==='addBot'){
    check(host);check(g.players.length<5,'Все пять мест заняты')
    const name=['Пирокс','Хмырь','Моргала','Кекс','Искра','Мрак'].find(n=>!g.players.some(x=>x.name.toLowerCase()===n.toLowerCase()))

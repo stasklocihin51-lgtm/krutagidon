@@ -11,6 +11,7 @@ export async function handle(b,store){
  if(action==='create'){
   code=Array.from(crypto.getRandomValues(new Uint8Array(7)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('')
   let game=fresh(b.v===2?2:1);join(game,b.name,token)
+  if(b.short===true)act(game,0,{action:'short'})
   if(b.practice===true){
    check(Number.isInteger(b.count)&&b.count>=1&&b.count<=4)
    for(let j=0;j<b.count;j++)act(game,0,{action:'addBot'})

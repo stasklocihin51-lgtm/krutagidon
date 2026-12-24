@@ -19,7 +19,7 @@ function Button({children,...props}){return <button type="button" {...props}>{ch
 function clean(x){return x.toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,7)}
 export default function Game(){
  const [g,setG]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[v,V]=useState(1),[joining,J]=useState(false),[busy,B]=useState(false),[toast,T]=useState(''),[modal,M]=useState(null),[offline,O]=useState(false),[last,L]=useState(''),[msg,W]=useState(''),[dest,D]=useState('discard'),[who,H]=useState(0),[chips,F]=useState(0),[trait,R]=useState(''),[old,A]=useState(null)
- const [count,setCount]=useState(1)
+ const [count,setCount]=useState(1),[short,setShort]=useState(false)
  const [wide,setWide]=useState(false),[dock,setDock]=useState(null),[read,markRead]=useState(''),[focusLog,focus]=useState(0)
  const [tour,setTour]=useState(false)
  const {pops,banner}=useFx(g),[mute,toggleMute]=useMute()
@@ -172,12 +172,13 @@ export default function Game(){
  {offline&&<div className="offline">{p2p&&!host?'Ждём ведущего. Игра продолжится, когда он откроет вкладку':'Восстанавливаем соединение…'}</div>}
  {!g?<div className="center"><div className="welcome">
  <div className="logo"><span>ЭПИЧНЫЕ СХВАТКИ БОЕВЫХ МАГОВ</span><h1>КРУТАГИДОН</h1></div>
- <form className="box start" onSubmit={e=>{e.preventDefault();send(joining?'join':'create')}}>
+ <form className="box start" onSubmit={e=>{e.preventDefault();send(joining?'join':'create',joining?{}:{short})}}>
  <div className="tabs">{['Создать комнату','Войти по коду'].map((s,i)=><Button key={s} onClick={()=>J(!!i)} className={joining===!!i?'on':''}>{s}</Button>)}</div>
  <label>Твоё имя<div className="input"><UserRound/><input autoComplete="nickname" value={name} onChange={e=>N(e.target.value)} placeholder="Имя колдуна" required maxLength={18}/></div></label>
  {joining?<label>Код комнаты<input required minLength={7} maxLength={7} value={code} onChange={e=>C(clean(e.target.value))} placeholder="7 символов" autoCapitalize="characters"/></label>:<div><label>Выбери игру</label><div className="versions">{[1,2].map(j=><Button aria-pressed={v===j} className={'version v'+j+(v===j?' chosen':'')} key={j} onClick={()=>V(j)}><img alt="" src={img(j===1?'obj22_0':'obj11_0')}/><span><b>Крутагидон {j}</b><small>{j===1?'Всё считается само':'То же самое плюс чипсины'}</small></span><i>{v===j&&<Check/>}</i></Button>)}</div></div>}
+ {!joining&&<label className="line quick"><input type="checkbox" checked={short} onChange={e=>setShort(e.target.checked)}/><span>Короткая партия<small>Быстрее примерно на треть: меньше жетонов смерти и легенд</small></span></label>}
  <button disabled={busy||!name.trim()||joining&&code.length!==7} className="primary big">{joining?<Users/>:<Dices/>}{busy?'Подключение…':joining?'Войти в комнату':'Создать комнату'}</button>
- {!joining&&<div className="practice"><Button disabled={busy} onClick={()=>send('create',{practice:true,count,name:name.trim()||'Игрок'})}><Bot/>Играть с ботами</Button><div className="botcount">{[1,2,3,4].map(n=><Button key={n} aria-label={'Ботов — '+n} aria-pressed={count===n} onClick={()=>setCount(n)}>{n}</Button>)}</div></div>}
+ {!joining&&<div className="practice"><Button disabled={busy} onClick={()=>send('create',{practice:true,short,count,name:name.trim()||'Игрок'})}><Bot/>Играть с ботами</Button><div className="botcount">{[1,2,3,4].map(n=><Button key={n} aria-label={'Ботов — '+n} aria-pressed={count===n} onClick={()=>setCount(n)}>{n}</Button>)}</div></div>}
  {last&&!joining&&<Button className="link" onClick={()=>send('sync',{code:last})}>Вернуться за стол {last}</Button>}</form></div></div>:
  <div className={game?'board':'center'}>
  {g.phase==='lobby'&&<div className="box lobby"><div className="eyebrow">{title(g.v)} · {g.players.length}/5 игроков</div><h2>Комната <button className="code" onClick={()=>copy()}>{g.code} <Copy/></button></h2>
@@ -185,6 +186,7 @@ export default function Game(){
  {p2p&&host&&<small>Стол живёт в твоём браузере: пока играете, не закрывай эту вкладку. Если закрыл случайно, открой ссылку снова, и партия продолжится.</small>}
  <div className="seats">{g.players.map(player)}</div>{host&&g.players.length<5&&<Button className="addbot" disabled={busy} onClick={()=>send('addBot')}><Bot/>Добавить бота <Plus/></Button>}
  {host&&withBots&&<small>Нажми имя бота, чтобы освободить место для друга.</small>}
+ <label className="line quick"><input type="checkbox" checked={!!g.short} disabled={!host||busy} onChange={()=>send('short')}/><span>Короткая партия<small>Быстрее примерно на треть: меньше жетонов смерти и легенд</small></span></label>
  <label className="line"><input type="checkbox" checked={g.promo} disabled={!host} onChange={()=>send('promo')}/>Дополнительные промофамильяры</label>
  {host?<Button className="primary big" disabled={busy||g.players.length<2} onClick={()=>send('start')}>{g.players.length<2?'Ждём ещё игрока':'Начать партию'}</Button>:<p>Партию начнёт {g.players[0].name}.</p>}</div>}
  {g.phase==='choose'&&<div className="box lobby"><Away g={g} busy={busy} send={send}/>{p.props?.length>0?<><div className="eyebrow">Шаг 1 из 2</div><h2>{p.props.length>1?'Выбери колдунское свойство':'Твоё колдунское свойство'}</h2><p>Оно работает всю партию. Нажми, чтобы прочитать и подтвердить.</p>{row('props',p.props,me,'propPicks')}<h3>Твои фамильяры</h3><p>Одного из них выберешь следующим шагом.</p></>:<><h2>{p.choices.length?p.third?'Выбери третьего фамильяра':'Выбери фамильяра':'Готово'}</h2><p>{p.choices.length?'Нажми на карту, чтобы прочитать её и подтвердить выбор. С фамильяром придёт и его колдун.':p.third?'Третьего фамильяра выберешь, когда остальные закончат.':'Ждём: '+(g.wait||[]).map(i=>g.players[i].name).join(', ')+'.'}</p></>}{row(p.props?.length?'view':p.choices.length?'choices':'view',p.choices.length?p.choices:p.fam,me,'picks')}{withBots&&!auto&&<small>Боты ходят автоматически. Сложные эффекты и события в их ход могут быть пропущены.</small>}<p>Готовы {g.players.filter(x=>x.fam.length).length} из {g.players.length}</p></div>}
