@@ -4,7 +4,7 @@ import {Shield,Swords,Eye,Check,X,ChevronRight,ChevronLeft,Lightbulb,Hourglass,W
 import {stats,isEvent} from './data'
 import {base} from './net'
 import {names} from './cards1'
-import {price,asLegend,usable,skills,skillOk} from './cards2'
+import {price,asLegend,usable,skills,skillId,skillOk} from './cards2'
 const img=id=>base+'c/'+id+'.webp'
 const Btn=({children,...p})=><button type="button" {...p}>{children}</button>
 
@@ -56,7 +56,7 @@ export function Coach({g}){
  if(off||!g.auto)return null
  const p=g.players[g.me],mine=g.turn===g.me
  const buys=[...g.legends.map(c=>['legends',c]),...g.market.map(c=>['market',c]),...g.magic.slice(0,1).map(c=>['magic',c]),...p.fam.map(c=>['fam',c])].filter(([z,c])=>canBuy(g,z,c)),ready=[...p.play,...p.stay].find(c=>canUse(g,'play',c))
- const text=g.pending?.who===g.me?'Игра ждёт твоего выбора.':!mine?'Сейчас ходит '+g.players[g.turn].name+'. Если тебя атакуют, игра спросит, защищаться ли.':p.hand.length?(p.power?'Доиграй карты с руки. ':'Нажимай на карты в руке или на «Сыграть всё». ')+'Мощь ⚡, урон и добор посчитаются сами.':ready?'У карты «'+names[ready]+'» есть свойство: нажми на неё среди сыгранных карт и примени.':canSkill(g)&&p.prop!=='pa5'?'Готово твоё колдунское свойство. Нажми «'+skills[p.prop].name+'».':buys.length?'У тебя '+p.power+' ⚡'+(g.v===2&&p.chips?' и чипсины: '+p.chips+' (ими можно доплатить за легенду)':'')+'. Карты с золотой рамкой тебе по карману: нажми на любую и купи.':'Больше ничего не купить. Нажимай «Завершить ход»: игра сама раздаст новую руку.'
+ const text=g.pending?.who===g.me?'Игра ждёт твоего выбора.':!mine?'Сейчас ходит '+g.players[g.turn].name+'. Если тебя атакуют, игра спросит, защищаться ли.':p.hand.length?(p.power?'Доиграй карты с руки. ':'Нажимай на карты в руке или на «Сыграть всё». ')+'Мощь ⚡, урон и добор посчитаются сами.':ready?'У карты «'+names[ready]+'» есть свойство: нажми на неё среди сыгранных карт и примени.':canSkill(g)&&skillId(p)!=='pa5'?'Готово твоё колдунское свойство. Нажми «'+skills[skillId(p)].name+'».':buys.length?'У тебя '+p.power+' ⚡'+(g.v===2&&p.chips?' и чипсины: '+p.chips+' (ими можно доплатить за легенду)':'')+'. Карты с золотой рамкой тебе по карману: нажми на любую и купи.':'Больше ничего не купить. Нажимай «Завершить ход»: игра сама раздаст новую руку.'
  return <div className="coach"><Lightbulb/><span>{text}</span><Btn aria-label="Выключить подсказки" onClick={()=>{localStorage.setItem('kruta-coach','off');setOff(true)}}><X/></Btn></div>
 }
 

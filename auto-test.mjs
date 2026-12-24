@@ -54,6 +54,7 @@ for(const k of [123,149,150,151])for(const c of decks[k])assert(names[c],c)
 {const g=duel(36122);set(g,0,{stay:[36152,36154],hp:10});play(g,36122);assert.equal(g.players[0].hp,14);assert.equal(g.players[0].hand.length,2)}
 {const g=duel(36130);play(g,36130);act(g,0,{action:'end'});drain(g);assert.deepEqual(g.players[0].stay,[36130])}
 {const g=duel(36104);set(g,1,{stay:[36126]});play(g,36104);label(g,'Драконьи');assert.equal(g.players[1].hp,20);assert.deepEqual(g.players[1].stay,[]);assert.equal(g.players[1].hand.length,1)}
+{const g=duel(36148);set(g,0,{stay:[36130,36152],hp:10});play(g,36148);assert.equal(g.players[0].hand.length,2);act(g,0,{action:'end'});drain(g);act(g,1,{action:'end'});drain(g);assert.equal(g.players[0].hp,14)}
 // Числа по жетонам, первая карта, удвоение, Нипутю
 {const g=duel(36124);set(g,0,{dead:2});play(g,36124);assert.equal(g.players[0].power,3)}
 {const g=duel(36139);set(g,0,{dead:2,stay:[36132]});play(g,36139);assert.equal(g.players[0].power,4)}
@@ -75,6 +76,19 @@ assert.equal(score({hand:[36126,36126,36132],discard:[],play:[],stay:[],deck:[],
 // Правка требует согласия всех живых игроков
 {const g=duel(36103,3);act(g,0,{action:'fix',target:1,field:'hp',delta:-3});assert.equal(g.players[1].hp,20);act(g,1,{action:'vote',yes:true});assert.equal(g.players[1].hp,20);act(g,2,{action:'vote',yes:true});assert.equal(g.players[1].hp,17);assert.equal(g.fix,null)
  act(g,0,{action:'fix',target:0,field:'power',delta:9});act(g,2,{action:'vote',yes:false});assert.equal(g.players[0].power,0)}
+// Константин: второе свойство до следующей побеждённой легенды
+{const g=duel(36165);g.players[0].prop='pa7';g.players[1].prop='pa0';play(g,36165);const x=g.players[0].extra;assert.equal(x.length,1);assert(!['pa0','pa7'].includes(x[0]));assert.equal(g.players[0].power,3)
+ g.players[0].extra=['pa5'];g.players[0].hp=20;act(g,0,{action:'skill'});assert.equal(g.players[0].hp,16);assert.equal(g.players[0].hand.length,1)
+ assert.deepEqual(view(g,1).players[0].extra,['pa5']);act(g,0,{action:'end'});drain(g);assert.deepEqual(g.players[0].extra,['pa5'])
+ g.turn=1;g.players[1].power=30;act(g,1,{action:'buy',zone:'legends',idx:0,card:g.legends[0]});drain(g);assert.equal(g.players[0].extra,undefined)}
+// Фатализатор: убийца выбирает один из двух жетонов
+{const g=duel(36142);g.tokens=['ta9','ta9','ta18','ta7'];const pool=g.deadPool;set(g,1,{hp:4});play(g,36142);assert.equal(g.pending.q.who,0);assert.equal(g.pending.q.options.length,2);label(g,'−2 очка');assert.deepEqual(g.players[1].tokens,['ta18']);assert.equal(g.tokens.length,3);assert.equal(g.deadPool,pool-1)}
+// Некромантика: обмен жетонами только с «Большим костецом»
+{const mk=()=>{const g=duel(36110);set(g,0,{tokens:['ta9'],dead:1});set(g,1,{tokens:['ta5'],dead:1,hand:[]});return g}
+ let g=mk();play(g,36110);assert(!g.pending);assert.deepEqual(g.players[0].tokens,['ta9'])
+ g=mk();set(g,0,{stay:[36132]});play(g,36110);label(g,'Маг1');assert(!g.pending);assert.deepEqual(g.players[0].tokens,['ta5']);assert.deepEqual(g.players[1].tokens,['ta9']);assert.equal(g.players[0].hand.length,1);assert.equal(g.players[0].power,3)
+ g=mk();set(g,0,{stay:[36132]});set(g,1,{hand:[36136]});play(g,36110);label(g,'Маг1');assert.equal(g.pending.q.who,1);label(g,'грааль');assert.deepEqual(g.players[0].tokens,['ta9'])
+ g=mk();set(g,0,{stay:[36132]});set(g,1,{hand:[36430]});play(g,36110);label(g,'Маг1');label(g,'отродье');drain(g);assert.deepEqual(g.players[1].tokens,['ta9'])}
 // Отсутствующий игрок и чат во время выбора
 {const g=duel(36104);set(g,1,{hand:[36136]});play(g,36104);act(g,0,{action:'chat',text:'ау'});assert.throws(()=>act(g,0,{action:'assist'}),/30/);g.pending.at-=31000;act(g,0,{action:'assist'});assert(!g.pending);assert.equal(g.chat[0].message,'ау')}
 // Каждая карта и каждый беспредел без ошибок и потерь

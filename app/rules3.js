@@ -2,9 +2,11 @@
 import {random,shuffle,note,draw} from './core.js'
 import {stats,isEvent,isLegend} from './data.js'
 import {names,kind,isStay} from './cards1.js'
-import {isType} from './cards2.js'
+import {isType,under,skillId} from './cards2.js'
+import {propText,own,pain as nasty} from './tokens.js'
 import {WEAK,SIGN,nm,cost,worth,foes,ask,choosePlayer,chooseCard,pull,heal,hit,token,gain,weak,trash,top,group,after,tokenFx,playCard,offer,dropCards} from './rules1.js'
 import {chips,shame,normal,sure,giveBack} from './rules2.js'
+import {attack,attacks,effects,pickToken,loseToken,giveToken} from './rules1.js'
 
 const reveal=function*(g,t){const c=top(g,t);if(c!=null)note(g,nm(g,t)+' раскрывает карту',c);return c}
 const dropRandom=(g,t,n)=>{const p=g.players[t];for(let k=0;k<n&&p.hand.length;k++){const c=p.hand.splice(random(p.hand.length),1)[0];p.discard.push(c);note(g,p.name+' сбрасывает случайную карту',c)}}
@@ -64,31 +66,32 @@ after.gain=function*(g,i,c,to,from){
  if(i===g.turn&&p.fx)(p.fx.got??=[]).push(c)
  if(p.prop==='pb3'&&wizard(c)){chips(g,i,1);if(p.loser&&(yield* sure(g,i,'pb3','Перестать быть лошарой?','Стать нормальным','Остаться лошарой')))normal(g,i)}
  if(to!=='discard')return to
- if(p.prop==='pa0'&&from&&cost(c)<=4){note(g,p.name+' кладёт карту наверх колоды',c);return 'deck'}
+ if(own(p,'pa0')&&from&&cost(c)<=4){note(g,p.name+' кладёт карту наверх колоды',c);return 'deck'}
  if((p.prop==='pb2'&&isType(c,'Тварь')||p.prop==='pb6'&&isStay(c))&&(yield* sure(g,i,c,'Положить «'+names[c]+'» наверх колоды?','Наверх колоды','В сброс')))return 'deck'
  return to
 }
 // Карта сыграна в свой ход. c=null: сыграны простые карты
 after.play=function*(g,i,c){
  const p=g.players[i],fx=p.fx,type=c==null?'':kind(c)
- if(p.prop==='pa2'&&!fx.four&&Object.keys(fx.types).length>3){fx.four=1;p.power++;draw(p,1);note(g,p.name+' · 4 разных типа: +1 мощь и карта','pa2')}
+ if(own(p,'pa2')&&!fx.four&&Object.keys(fx.types).length>3){fx.four=1;p.power++;draw(p,1);note(g,p.name+' · 4 разных типа: +1 мощь и карта','pa2')}
  if(c==null)return
- if(p.prop==='pa3'&&(type==='Волшебник'||type==='Тварь')){
+ if(own(p,'pa3')&&(type==='Волшебник'||type==='Тварь')){
   const seen=(fx.seen??={})[type]??=[];if(!seen.includes(c)){seen.push(c);if(seen.length===2){p.power+=2;note(g,p.name+' · +2 мощи от свойства','pa3')}}
  }
- if(p.prop==='pa4'&&type==='Сокровище'&&(fx.loot=(fx.loot||0)+1)===2){const o=yield* chooseCard(g,i,'Какую карту из сброса положить наверх колоды?','pa4',['discard'],{good:true,skip:'Никакую'});if(o)p.deck.push(pull(p,o))}
- if(p.prop==='pa6'&&spell(c)){const x=top(g,i);if(x!=null)(yield* sure(g,i,x,'Верхняя карта твоей колоды: «'+names[x]+'»','Сбросить','Оставить наверху',.7-worth(x)))?p.discard.push(x):p.deck.push(x)}
- if(p.prop==='pa7'&&type==='Тварь')heal(g,i,stats[c].vp||0)
+ if(own(p,'pa4')&&type==='Сокровище'&&(fx.loot=(fx.loot||0)+1)===2){const o=yield* chooseCard(g,i,'Какую карту из сброса положить наверх колоды?','pa4',['discard'],{good:true,skip:'Никакую'});if(o)p.deck.push(pull(p,o))}
+ if(own(p,'pa6')&&spell(c)){const x=top(g,i);if(x!=null)(yield* sure(g,i,x,'Верхняя карта твоей колоды: «'+names[x]+'»','Сбросить','Оставить наверху',.7-worth(x)))?p.discard.push(x):p.deck.push(x)}
+ if(own(p,'pa7')&&type==='Тварь')heal(g,i,stats[c].vp||0)
  if(p.prop==='pb6'&&isStay(c))chips(g,i,1)
 }
 // Сколько карт свойство добавит к новой руке
-after.end=p=>{const got=p.fx?.got||[];return p.prop==='pa1'?got.filter(c=>kind(c)==='Волшебник').length:p.prop==='pb0'?got.filter(spell).length:0}
+after.end=p=>{const got=p.fx?.got||[];return own(p,'pa1')?got.filter(c=>kind(c)==='Волшебник').length:p.prop==='pb0'?got.filter(spell).length:0}
 after.skill=function*(g,i){
  const p=g.players[i]
- note(g,p.name+' применяет колдунское свойство',p.prop)
- if(p.prop==='pa5'&&!hit(g,i,4,{by:i,card:'pa5'}))draw(p,1)
- if(p.prop==='pb4')chips(g,i,1)
- if(p.prop==='pb9'){
+ const id=skillId(p)
+ note(g,p.name+' применяет колдунское свойство',id)
+ if(id==='pa5'&&!hit(g,i,4,{by:i,card:'pa5'}))draw(p,1)
+ if(id==='pb4')chips(g,i,1)
+ if(id==='pb9'){
   const list=foes(g,i).filter(t=>g.players[t].deck.length+g.players[t].discard.length),t=yield* choosePlayer(g,i,list,'Чью верхнюю карту сыграть?','pb9')
   if(t<0)return
   const c=top(g,t)
@@ -102,4 +105,29 @@ after.own=function*(g,i,card){
  if(k<0||n<0||!(yield* sure(g,i,1507,'Избежать своей атаки «'+names[card]+'», уничтожить «Гробницу Нила» и получить «Нила»?','Пробудить Нила')))return false
  p.hand.splice(k,1);draw(p,1);yield* trash(g,i,1507);g.special.splice(n,1)
  note(g,p.name+' пробуждает «'+names[1518]+'»!',1518);yield* gain(g,i,1518);return true
+}
+
+/* ---------- карты первой части, которые работают с жетонами ---------- */
+// Константин: ещё одно случайное свойство до следующей побеждённой легенды
+effects[36165]=function*(g,i,c){
+ const p=g.players[i],free=Object.keys(propText).filter(id=>id.startsWith('pa')&&!g.players.some(q=>own(q,id)))
+ if(!free.length){note(g,'Свободных колдунских свойств не осталось',c);return}
+ const id=free[random(free.length)];(p.extra??=[]).push(id)
+ note(g,p.name+' получает свойство до следующей побеждённой легенды: '+propText[id],id)
+}
+// Некромантика: с «Большим костецом» можно обменяться жетонами, сработают эффекты обоих
+attacks[36110]=function*(g,i,self){
+ const p=g.players[i],list=foes(g,i).filter(t=>g.players[t].tokens?.length)
+ if(self||!under(p).includes(36132)||!p.tokens?.length||!list.length)return
+ const best=t=>Math.min(...g.players[t].tokens.map(nasty)),mine=Math.max(...p.tokens.map(nasty))
+ const options=[...list.map(t=>({player:t,label:nm(g,t),w:mine-best(t)})),{label:'Не меняться',w:0}]
+ const t=options[yield* ask(g,{who:i,card:36110,text:'Некромантика: с кем обменяться жетонами дохлых колдунов?',options})].player
+ if(t==null)return
+ yield* attack(g,i,[t],36110,0,function*(x,ctx){
+  const who=ctx.by??i,other=x===who?t:x,a=g.players[who],b=g.players[other]
+  if(who===other||!a.tokens?.length||!b.tokens?.length)return
+  const his=yield* pickToken(g,who,other,'Какой жетон забрать · '+b.name+'?',36110,true),own=yield* pickToken(g,who,who,'Какой свой жетон отдать?',36110)
+  loseToken(g,who,own);loseToken(g,other,his);giveToken(g,who,his);giveToken(g,other,own)
+  note(g,a.name+' и '+b.name+' меняются жетонами',36110)
+ })
 }

@@ -7,7 +7,7 @@ import {stats,score,isEvent} from './data'
 import {Activity,Social} from './social'
 import {Choice,Banners,Fix,Coach,EventFlash,Tour,canBuy,canUse,canSkill,canRedeem,bill} from './auto'
 import {names} from './cards1'
-import {powers,ready,asLegend,skills,skilled} from './cards2'
+import {powers,ready,asLegend,skills,skillId,skilled} from './cards2'
 import {tokenText,propText,label3,board} from './tokens'
 const img=id=>base+'c/'+id+'.webp'
 const title=v=>v===1?'Крутагидон':'Чипсихоз'
@@ -105,8 +105,8 @@ export default function Game(){
    <small>{q.hp===undefined?i===0?'Ведущий':q.bot?'Автоход':'В комнате':<><Heart size={14} fill="#ff6086" color="#ff6086"/>{q.hp} <Zap size={14} color="gold" fill="gold"/>{q.power} <Skull size={14}/>{q.dead} {two&&<><Triangle size={13} color="orange" fill="orange"/>{q.chips}</>}</>}</small></span>{game&&<i className={'hp'+(q.hp<7?' low':'')} style={{width:Math.min(100,q.hp*100/(q.prop==='pb8'?25:q.loser?15:20))+'%'}}/>}{pops.filter(x=>x.i===i).map((x,k)=><em key={x.id} className={'pop '+x.kind} style={{right:12+k*46}}>{x.text}</em>)}</button>
  }
  function skill(){
-  const s=skills[p.prop]
-  return s&&mine&&<Button className={canSkill(g)?'skill ready':'skill'} title={canSkill(g)?propText[p.prop]:skilled(p)?s.why:'Уже применено в этот ход'} disabled={busy||!canSkill(g)} onClick={()=>send('skill',{},true)}><Zap/>{s.name}</Button>
+  const s=skills[skillId(p)]
+  return s&&mine&&<Button className={canSkill(g)?'skill ready':'skill'} title={canSkill(g)?propText[skillId(p)]:skilled(p)?s.why:'Уже применено в этот ход'} disabled={busy||!canSkill(g)} onClick={()=>send('skill',{},true)}><Zap/>{s.name}</Button>
  }
  function adjust(q,i,f,text){
   return <div className="adjust" key={f}><span>{text}</span>{[ -1,0,1 ].map(d=>d===0?<b key={0}>{q[f]}</b>:<Button key={d} disabled={busy||!(me===i||host||mine&&f!=='bonus')} onClick={()=>send('adjust',{target:i,field:f,delta:d})}>{d>0?<Plus/>:<Minus/>}</Button>)}</div>
@@ -120,7 +120,7 @@ export default function Game(){
   let q=g.players[m.i],i=m.i
   if(m.type==='settings')return <><h2>Комната {g.code}</h2><div className="actions"><Button onClick={()=>copy(true)}><Copy/>Пригласить по ссылке</Button><Button onClick={()=>open('rules')}><BookOpen/>Как играть</Button>{host&&game&&<><Button onClick={()=>{ask('Передать ход следующему игроку?',()=>send('end',{force:true},true))}}>Пропустить ход игрока</Button><Button onClick={()=>{ask('Перейти к подсчёту очков?',()=>send('finish'))}}>Завершить партию</Button></>}{host&&g.phase!=='lobby'&&<Button onClick={()=>{ask('Сбросить партию и вернуться в комнату всей компанией?',()=>send('reset'))}}><RotateCcw/>Начать заново</Button>}{!host&&g.phase==='lobby'&&<Button onClick={()=>send('leave',{target:me})}>Освободить место</Button>}<Button onClick={toggleMute}>{mute?<VolumeX/>:<Volume2/>}{mute?'Включить звук':'Выключить звук'}</Button><Button onClick={home}><LogOut/>Главное меню</Button></div><p>Для возвращения на своё место открой ссылку комнаты в том же браузере. Вход с другого устройства займёт новое место.</p></>
   if(m.type==='player'&&q)return <><h2>{q.name}</h2>{g.phase==='lobby'?host&&i!==0?<Button onClick={()=>send('leave',{target:i},true)}>Освободить место</Button>:<p>{i===0?'Ведущий':'За столом'}</p>:<>
-  {face(q)&&<div className="wizard"><button className="card" onClick={()=>card(face(q).img)}><img src={img(face(q).img)} alt={face(q).name}/></button><div><strong>{face(q).name}</strong>{q.prop&&<button className="card prop" onClick={()=>card(q.prop)}><img src={img(q.prop)} alt={propText[q.prop]}/></button>}{i===me&&game&&skill()}</div></div>}
+  {face(q)&&<div className="wizard"><button className="card" onClick={()=>card(face(q).img)}><img src={img(face(q).img)} alt={face(q).name}/></button><div><strong>{face(q).name}</strong>{[q.prop,...q.extra||[]].filter(Boolean).map(id=><button key={id} className="card prop" onClick={()=>card(id)}><img src={img(id)} alt={propText[id]}/></button>)}{i===me&&game&&skill()}</div></div>}
   {q.tokens?.length>0&&<><h3>Жетоны дохлого колдуна · {q.dead}</h3>{row('view',q.tokens,i,'grid skulls')}{i===me&&q.tokens.includes('tb4')&&game&&<Button disabled={busy||!canRedeem(g)} onClick={()=>send('redeem',{},true)}>Уничтожить жетон −8 за 5 чипсин</Button>}</>}
   <p>{q.hand.length} в руке · {q.deck.length??q.deck} в колоде</p>
   {game&&auto&&<Fix g={g} target={i} send={send} busy={busy}/>}{game&&!auto&&<>{adjust(q,i,'hp','Жизни')}{adjust(q,i,'power','Мощь')}{adjust(q,i,'dead','Жетоны смерти')}{two&&adjust(q,i,'chips','Чипсины')}{adjust(q,i,'limit','Предел руки')}

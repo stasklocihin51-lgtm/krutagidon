@@ -62,5 +62,7 @@ export const skills={
  pb4:{name:'Получить чипсину',can:p=>held(p,'Сокровище','Тварь')>1,why:'Нужны 2 сокровища или твари под твоим контролем'},
  pb9:{name:'Сыграть карту врага',can:p=>held(p,'Волшебник','Заклинание')>1,why:'Нужны 2 волшебника или заклинания под твоим контролем'},
 }
-export const skilled=p=>!!skills[p.prop]&&!p.fx?.skill
-export const skillOk=p=>skilled(p)&&skills[p.prop].can(p)
+// Какое из свойств игрока включается кнопкой
+export const skillId=p=>[p.prop,...p.extra||[]].find(id=>skills[id])
+export const skilled=p=>!!skillId(p)&&!p.fx?.skill
+export const skillOk=p=>skilled(p)&&skills[skillId(p)].can(p)

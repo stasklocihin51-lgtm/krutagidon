@@ -39,7 +39,7 @@ function start(g){
  let fam=shuffle([...decks[one?151:10],...g.promo?decks[one?123:5]:[]])
  Object.assign(g,{phase:'choose',auto:true,pending:null,fix:null,turn:g.players.some(p=>p.bot)?0:random(n),round:1,trophy:-1,city:-1,deadPool:n*4,tokens:ids(tokenText,one?'ta':'tb').slice(0,n*4),due:[],main:shuffle(decks[one?149:8]),legend:one?[...shuffle(decks[150].filter(x=>x!==36167)).slice(0,10-n),36167]:shuffle(decks[9]),magic:Array(one?16:15).fill(36005),weak:Array(one?16:15).fill(36000),market:[],legends:[],events:[],toppings:[],trash:[],revealed:[],special:one?[]:g.promo?[36002,1518]:[36002]})
  for(const p of g.players){
-  Object.assign(p,{choices:fam.splice(0,2),fam:[],hp:20,chips:0,power:0,loser:false,bonus:0,dead:0,hand:[],deck:shuffle([...Array(6).fill(36001),one?36006:36004,36003,36003,36003]),discard:[],play:[],stay:[],tokens:[],prop:null,props:props.splice(0,one&&n===5?1:2),trait:'',limit:5,fx:newFx()})
+  Object.assign(p,{choices:fam.splice(0,2),fam:[],hp:20,chips:0,power:0,loser:false,bonus:0,dead:0,hand:[],deck:shuffle([...Array(6).fill(36001),one?36006:36004,36003,36003,36003]),discard:[],play:[],stay:[],tokens:[],prop:null,extra:[],props:props.splice(0,one&&n===5?1:2),trait:'',limit:5,fx:newFx()})
   draw(p,5)
  }
  g.spare=fam

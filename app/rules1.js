@@ -3,7 +3,7 @@
 import {check,newSeed,seeded,random,shuffle,note,draw,stock} from './core.js'
 import {stats,isEvent,isLegend,hasChip} from './data.js'
 import {names,kind,isDefence,isStay} from './cards1.js'
-import {under,bones,count,cap,price,asLegend,isWand,ready,usable,skills,skilled,skillOk} from './cards2.js'
+import {under,bones,count,cap,price,asLegend,isWand,ready,usable,skills,skillId,skilled,skillOk} from './cards2.js'
 import {label3,tokenText,LASTING,has,life,pain} from './tokens.js'
 
 export const WEAK=36000,SIGN=36001,MAGIC=36005
@@ -41,6 +41,7 @@ export function* chooseCard(g,who,text,card,zones,{filter=()=>true,skip,good=fal
 }
 export const pull=(p,o)=>p[o.zone].splice(o.idx,1)[0]
 
+const harm=n=>n%10===1&&n%100!==11?' урон':' урона'
 const lives=n=>n%10===1&&n%100!==11?' жизнь':n%10>1&&n%10<5&&(n%100<10||n%100>20)?' жизни':' жизней'
 export function heal(g,i,n){
  const p=g.players[i];if(n<=0)return
@@ -62,7 +63,7 @@ export function hit(g,t,n,ctx){
  if(p.hp>0)return false
  p.hp=life(p)
  ctx.kills?.push(t)
- token(g,t,{by:ctx.by??null,death:true,pick:ctx.pick})
+ token(g,t,{by:ctx.by??null,death:true,pick:ctx.pick,show:ctx.show,card:ctx.card})
  if(ctx.by!=null&&ctx.by!==t)g.trophy=ctx.by
  note(g,'☠ '+p.name+' погибает и воскресает с '+p.hp+' жизнями'+(ctx.by!=null&&ctx.by!==t?'. Приз забирает '+nm(g,ctx.by):''))
  if(arena&&ctx.by===ctx.src&&t!==ctx.src){const s=g.players[ctx.src];s.discard.push(...s.stay.splice(s.stay.indexOf(36153),1))}
@@ -70,12 +71,12 @@ export function hit(g,t,n,ctx){
 }
 // Жетон дохлого колдуна. «Похотливый маячок» сразу даёт за него мощь в свой ход
 // Эффект жетона ждёт в очереди g.due и срабатывает в settle(), когда закончится текущий удар
-export function token(g,t,{by=null,death=false,pick=null}={}){
+export function token(g,t,{by=null,death=false,pick=null,show=3,card=null}={}){
  const p=g.players[t];if(!g.deadPool)return false
  g.deadPool--;p.dead++;if(t===g.turn)p.power+=count(p.stay,1424)
  const d={t,by,death,id:null}
  if(g.tokens?.length){
-  if(pick!=null){d.pick=pick;d.options=g.tokens.splice(-3)}
+  if(pick!=null){d.pick=pick;d.card=card;d.options=g.tokens.splice(-show)}
   else{d.id=g.tokens.pop();(p.tokens??=[]).push(d.id)}
  }
  (g.due??=[]).push(d);return true
@@ -86,7 +87,7 @@ export function* settle(g){
   const d=g.due.shift(),p=g.players[d.t]
   if(g.phase!=='game')continue
   if(d.options){
-   d.id=d.options.splice(yield* ask(g,{who:d.pick,card:1416,text:'Какой жетон отдать · '+p.name+'?',options:d.options.map(id=>({card:id,label:tokenText[id],w:pain(id)}))}),1)[0]
+   d.id=d.options.splice(yield* ask(g,{who:d.pick,card:d.card??1416,text:'Какой жетон отдать · '+p.name+'?',options:d.options.map(id=>({card:id,label:tokenText[id],w:d.pick===d.t?-pain(id):pain(id)}))}),1)[0]
    g.tokens=shuffle([...g.tokens,...d.options]);(p.tokens??=[]).push(d.id)
   }
   if(d.death&&d.by===g.turn&&d.by!==d.t&&after.kill&&(yield* after.kill(g,d.by,d.t,d.id)))continue
@@ -152,7 +153,7 @@ function* defend(g,t,src,card,threat){
  if(!options.length)return null
  options.push({label:'Не защищаться',w:threat>=3?-1:9})
  const title=isEvent(card)?'Беспредел':names[card]
- const o=options[yield* ask(g,{who:t,defence:true,card,text:(src==null?'Атака «'+title+'»':nm(g,src)+' атакует: «'+title+'»')+(threat>0?', '+threat+' урона':'')+'. Защититься?',options})]
+ const o=options[yield* ask(g,{who:t,defence:true,card,text:(src==null?'Атака «'+title+'»':nm(g,src)+' атакует: «'+title+'»')+(threat>0?', '+threat+harm(threat):'')+'. Защититься?',options})]
  if(!o.zone)return null
  const c=o.card
  note(g,p.name+' защищается · '+names[c],c)
@@ -216,7 +217,7 @@ export function* attack(g,src,targets,card,threat,effect,{sure=false,self=false,
 export const after={}
 
 export const side=(g,i)=>[...new Set([(i+1)%g.players.length,(i+g.players.length-1)%g.players.length])]
-export function* one(g,i,self,card,n=0,list=foes(g,i)){return self?[i]:[yield* choosePlayer(g,i,list,'«'+names[card]+'»: выбери цель'+(n?' · '+n+' урона':''),card,n)]}
+export function* one(g,i,self,card,n=0,list=foes(g,i)){return self?[i]:[yield* choosePlayer(g,i,list,'«'+names[card]+'»: выбери цель'+(n?' · '+n+harm(n):''),card,n)]}
 export const all=(g,i,self)=>self?[i]:foes(g,i)
 export function damageEach(n){return function(card){return function*(g,i,self){yield* attack(g,i,all(g,i,self),card,n,function*(t,x){hit(g,t,n,x)},{self})}}}
 export function damageOne(n){return function(card){return function*(g,i,self){yield* attack(g,i,yield* one(g,i,self,card,n),card,n,function*(t,x){hit(g,t,n,x)},{self})}}}
@@ -245,7 +246,7 @@ export const attacks={
  36131:function*(g,i,self){yield* attack(g,i,self?[i]:side(g,i),36131,5,function*(t,x){hit(g,t,5,x)},{self})},
  36133:function*(g,i,self){yield* attack(g,i,yield* one(g,i,self,36133,3),36133,3,function*(t,x){hit(g,t,3,x);yield* weak(g,t)},{self})},
  36135:function*(g,i,self){const n=t=>4*g.players[t].discard.filter(isLegend).length;const r=yield* attack(g,i,all(g,i,self),36135,n,function*(t,x){hit(g,t,n(t),x)},{self});if(!r.dealt){const o=yield* chooseCard(g,i,'Урона не было. Уничтожить карту с руки?',36135,['hand'],{skip:'Не уничтожать'});if(o)yield* trash(g,i,pull(g.players[i],o))}},
- 36142:function*(g,i,self){const list=foes(g,i),low=Math.min(...list.map(t=>g.players[t].hp));yield* attack(g,i,yield* one(g,i,self,36142,4,list.filter(t=>g.players[t].hp===low)),36142,4,function*(t,x){hit(g,t,4,x)},{self})},
+ 36142:function*(g,i,self){const list=foes(g,i),low=Math.min(...list.map(t=>g.players[t].hp));yield* attack(g,i,yield* one(g,i,self,36142,4,list.filter(t=>g.players[t].hp===low)),36142,4,function*(t,x){x.pick=x.by??i;x.show=2;hit(g,t,4,x)},{self})},
  36143:function*(g,i,self){yield* attack(g,i,yield* one(g,i,self,36143),36143,0,function*(t,x){const h=g.players[t].hand;if(!h.length)return;const n=Math.max(...h.map(cost)),c=h.find(c=>cost(c)===n);note(g,nm(g,t)+' раскрывает руку: '+h.map(c=>names[c]).join(', '),c);hit(g,t,n,x)},{self})},
  36145:function*(g,i,self){const p=g.players[i],n=2*[...under(p),...p.discard].filter(c=>c===WEAK).length;if(!n){draw(p,1);return}const r=yield* attack(g,i,all(g,i,self),36145,n,function*(t,x){hit(g,t,n,x)},{self});if(!r.dealt)draw(p,1)},
  36146:function*(g,i,self){const n=3*g.players[i].stay.length;if(n)yield* attack(g,i,all(g,i,self),36146,n,function*(t,x){hit(g,t,n,x)},{self})},
@@ -457,6 +458,8 @@ function* flow(g,s){
   p.power-=pay-chips;p.chips-=chips
   const src=s.z==='fam'?p.fam:g[s.z];src.splice(s.k,1);const topping=s.z==='market'?g.toppings.splice(s.k,1)[0]:0
   if(s.c===1509)g.levi=s.i
+  // Легенда побеждена: свойства от Константина возвращаются в коробку
+  if(s.z==='legends')for(const q of g.players)if(q.extra?.length){note(g,q.name+' возвращает лишнее свойство',36165);delete q.extra}
   p.chips+=topping
   note(g,p.name+' покупает «'+names[s.c]+'» за '+pay+(chips?' (чипсин: '+chips+')':'')+(topping?' · +'+topping+' чипсин':''),s.c)
   yield* gain(g,s.i,s.c,'discard',s.z==='market'||s.z==='legends')
@@ -557,7 +560,7 @@ export function autoAct(g,i,b){
   check(ready(p,c),'Это свойство уже применено в этот ход');check(usable(p,c),'Сейчас это свойство применить нельзя')
   start(g,{a,i,c});return
  }
- if(a==='skill'){check(skills[p.prop],'У тебя нет такого свойства');check(skilled(p),'Свойство уже применено в этот ход');check(skillOk(p),skills[p.prop].why);start(g,{a,i});return}
+ if(a==='skill'){check(skillId(p),'У тебя нет такого свойства');check(skilled(p),'Свойство уже применено в этот ход');check(skillOk(p),skills[skillId(p)].why);start(g,{a,i});return}
  if(a==='redeem'){check(has(p,'tb4')&&p.chips>=5,'Нужно 5 чипсин');start(g,{a,i});return}
  check(false,'По правилам так нельзя. Ошибку можно исправить через «Предложить правку»')
 }
@@ -573,7 +576,7 @@ export function autoBot(g){
   const now=[...p.play,...p.stay].filter(c=>usable(p,c)&&(c!==1205||p.loser||p.hp<=cap(p)-7)&&(c!==1215||p.hand.some(x=>worth(x)<=.6))).sort((a,b)=>(a===1410)-(b===1410))
   if(now.length){start(g,{a:'use',i,c:now[0]});return}
   if(has(p,'tb4')&&p.chips>=5){start(g,{a:'redeem',i});return}
-  if(skillOk(p)&&(p.prop!=='pa5'||p.hp>14)){start(g,{a:'skill',i});return}
+  if(skillOk(p)&&(skillId(p)!=='pa5'||p.hp>14)){start(g,{a:'skill',i});return}
   g.botStage=1;return
  }
  if(g.botStage===1){
